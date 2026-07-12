@@ -1,4 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
+import {
+  computeEffectiveRates,
+  computeCashBalances,
+} from "@workspace/currency";
 import { describeMetroOnly } from "./helpers";
 import { t } from "./i18n";
 import { DESTINATION_LIST } from "../constants/destinations";
@@ -107,46 +111,11 @@ interface MockState {
   lastExpenseBody: Record<string, unknown> | null;
 }
 
-/**
- * Mirror of the server's effective-rate computation: replay exchanges
- * oldest-first; each to-currency's volume-weighted rate
- * (sum givenLak / sum received) REPLACES its configured rate.
- */
-function computeEffectiveRates(state: MockState): Rate[] {
-  const map = new Map<string, number>(
-    state.configuredRates.map((r) => [r.currency, r.rate]),
-  );
-  const acc = new Map<string, { lak: number; recv: number }>();
-  for (const x of [...state.exchanges].sort((a, b) => a.id - b.id)) {
-    const fromRate =
-      x.fromCurrency === "LAK" ? 1 : (map.get(x.fromCurrency) ?? 0);
-    const a = acc.get(x.toCurrency) ?? { lak: 0, recv: 0 };
-    a.lak += x.amountGiven * fromRate;
-    a.recv += x.amountReceived;
-    acc.set(x.toCurrency, a);
-    if (a.recv > 0) map.set(x.toCurrency, a.lak / a.recv);
-  }
-  return Array.from(map, ([currency, rate]) => ({ currency, rate }));
-}
-
-/** Mirror of the server's per-currency cash balances. */
-function computeCashBalances(
-  state: MockState,
-): Array<{ currency: string; amount: number }> {
-  const bal = new Map<string, number>();
-  for (const c of state.cashAmounts) {
-    bal.set(c.currency, (bal.get(c.currency) ?? 0) + c.amount);
-  }
-  for (const x of state.exchanges) {
-    bal.set(x.fromCurrency, (bal.get(x.fromCurrency) ?? 0) - x.amountGiven);
-    bal.set(x.toCurrency, (bal.get(x.toCurrency) ?? 0) + x.amountReceived);
-  }
-  for (const e of state.expenses) {
-    if (e.paymentMethod === "CREDIT_CARD") continue;
-    bal.set(e.currency, (bal.get(e.currency) ?? 0) - e.amountPaid);
-  }
-  return Array.from(bal, ([currency, amount]) => ({ currency, amount }));
-}
+// The effective-rate and cash-balance math is NOT mirrored here: the mock
+// imports the exact implementation the server uses (@workspace/currency,
+// lib/currency/src/externalExchange.ts). If the server's exchange rules
+// change, this suite recomputes with the new rules automatically and any
+// stale UI expectation fails loudly instead of passing against old math.
 
 function makeTripPayload(state: MockState) {
   const actualTotal = state.expenses.reduce((s, e) => s + e.amountLak, 0);
@@ -159,7 +128,10 @@ function makeTripPayload(state: MockState) {
       endDate: "2026-07-05",
       baseCurrency: "USD",
       exchangeRates: state.configuredRates,
-      effectiveRates: computeEffectiveRates(state),
+      effectiveRates: computeEffectiveRates(
+        state.configuredRates,
+        state.exchanges,
+      ),
       totalCash: null,
       cashAmounts: state.cashAmounts,
       creditCardAmounts: null,
@@ -181,7 +153,11 @@ function makeTripPayload(state: MockState) {
       // The detail screen maps over this unconditionally — omitting it
       // crashes the screen into the ErrorBoundary.
       currencyTotals: [],
-      cashBalances: computeCashBalances(state),
+      cashBalances: computeCashBalances(
+        { cashAmounts: state.cashAmounts, exchangeRates: state.configuredRates },
+        state.exchanges,
+        state.expenses,
+      ),
     },
   };
 }

@@ -49,6 +49,10 @@ import {
   UpdateExternalShareBody,
   ListExternalSharesResponse,
 } from "@workspace/api-zod";
+import {
+  computeEffectiveRates,
+  computeCashBalances,
+} from "@workspace/currency";
 import { requireAuth } from "../lib/auth";
 import { isExternalUser, EXTERNAL_DEPT } from "../constants/external";
 import {
@@ -210,46 +214,11 @@ function lakRate(currency: string, rates: ExchangeRate[]): number {
 
 type ExchangeRow = typeof externalExchangesTable.$inferSelect;
 
-/**
- * Merge the trip's configured rates with rates derived from actual cash
- * exchanges (LAK per 1 unit). Exchanges are replayed oldest-first with a live
- * rate map so chains work (USD→SGD, then SGD→MYR): each exchange converts the
- * given side to kip at the current effective rate of the from-currency, and
- * the to-currency's rate becomes the volume-weighted average
- * sum(givenLak)/sum(received) across all exchanges into it. A derived rate
- * REPLACES any configured rate for that currency — spend in an exchanged
- * currency must count at the rate the traveller actually got, never a stale
- * configured one. Exchanges whose from-currency has no usable rate are skipped
- * (their to-currency simply gains no derived rate).
- */
-function computeEffectiveRates(
-  configured: ExchangeRate[],
-  exchanges: ExchangeRow[],
-): ExchangeRate[] {
-  const map = new Map<string, number>();
-  for (const r of configured) {
-    if (Number.isFinite(r.rate) && r.rate > 0) map.set(r.currency, r.rate);
-  }
-  const sums = new Map<string, { givenLak: number; received: number }>();
-  const ordered = [...exchanges].sort((a, b) => a.id - b.id);
-  for (const x of ordered) {
-    const given = toFiniteNumber(x.amountGiven);
-    const received = toFiniteNumber(x.amountReceived);
-    if (!(given > 0) || !(received > 0)) continue;
-    const fromRate = x.fromCurrency === "LAK" ? 1 : map.get(x.fromCurrency);
-    if (fromRate == null || fromRate <= 0) continue;
-    if (x.toCurrency === "LAK") continue; // kip needs no rate entry
-    const s = sums.get(x.toCurrency) ?? { givenLak: 0, received: 0 };
-    s.givenLak += given * fromRate;
-    s.received += received;
-    sums.set(x.toCurrency, s);
-    map.set(x.toCurrency, s.givenLak / s.received);
-  }
-  return Array.from(map.entries()).map(([currency, rate]) => ({
-    currency,
-    rate,
-  }));
-}
+// The effective-rate and cash-balance math (volume-weighted derived rate
+// REPLACES the configured rate; balance = brought − given + received − cash
+// spend) lives in @workspace/currency (lib/currency/src/externalExchange.ts)
+// so the browser e2e mocks share the exact same implementation and can never
+// silently drift from the server. Change the rules THERE, not here.
 
 /**
  * Currencies that would lose their usable effective rate if the trip's
@@ -303,59 +272,6 @@ async function effectiveRatesForTrip(
     (trip.exchangeRates ?? []) as ExchangeRate[],
     exchanges,
   );
-}
-
-/**
- * Per-currency cash on hand: cash brought − amounts exchanged away + amounts
- * received in exchanges − cash (non-credit) spend. Legacy trips that only
- * carry the single derived-LAK totalCash figure are shown as one base-currency
- * bucket (converted back with the configured base rate) so the balance stays
- * in the currency the traveller thinks in. Returns [] when the plan has no
- * cash configured and no exchanges — a balance list of pure negative spend
- * would only confuse.
- */
-function computeCashBalances(
-  trip: typeof tripsTable.$inferSelect,
-  exchanges: ExchangeRow[],
-  expenseRows: { paymentMethod: string | null; currency: string | null; amountPaid: unknown }[],
-): { currency: string; amount: number }[] {
-  const bal = new Map<string, number>();
-  const cashAmounts = trip.cashAmounts ?? [];
-  if (cashAmounts.length > 0) {
-    for (const c of cashAmounts) {
-      bal.set(c.currency, (bal.get(c.currency) ?? 0) + toFiniteNumber(c.amount));
-    }
-  } else if (toFiniteNumber(trip.totalCash) > 0) {
-    const configured = (trip.exchangeRates ?? []) as ExchangeRate[];
-    const baseRate =
-      trip.baseCurrency === "LAK"
-        ? 1
-        : (configured.find((r) => r.currency === trip.baseCurrency)?.rate ?? 0);
-    if (baseRate > 0) {
-      bal.set(trip.baseCurrency, toFiniteNumber(trip.totalCash) / baseRate);
-    } else {
-      bal.set("LAK", toFiniteNumber(trip.totalCash));
-    }
-  }
-  if (bal.size === 0 && exchanges.length === 0) return [];
-  for (const x of exchanges) {
-    bal.set(
-      x.fromCurrency,
-      (bal.get(x.fromCurrency) ?? 0) - toFiniteNumber(x.amountGiven),
-    );
-    bal.set(
-      x.toCurrency,
-      (bal.get(x.toCurrency) ?? 0) + toFiniteNumber(x.amountReceived),
-    );
-  }
-  for (const e of expenseRows) {
-    if ((e.paymentMethod ?? "CASH") === "CREDIT_CARD") continue;
-    const cur = e.currency ?? "LAK";
-    bal.set(cur, (bal.get(cur) ?? 0) - toFiniteNumber(e.amountPaid));
-  }
-  return Array.from(bal.entries())
-    .map(([currency, amount]) => ({ currency, amount }))
-    .sort((a, b) => a.currency.localeCompare(b.currency));
 }
 
 /** Serialize an exchange row for API output (rate derived, never stored). */

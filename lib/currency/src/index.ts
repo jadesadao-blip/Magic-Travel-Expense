@@ -10,6 +10,16 @@
  * get the user into the right range — every form keeps the rate editable.
  */
 
+export {
+  computeEffectiveRates,
+  computeCashBalances,
+  toFiniteAmount,
+  type EffectiveRate,
+  type ExchangeLike,
+  type CashExpenseLike,
+  type CashBalanceTripLike,
+} from "./externalExchange";
+
 /** Base currencies always offered on the external create-trip form. */
 export const BASE_CURRENCIES = ["LAK", "USD", "CNY", "THB"] as const;
 
