@@ -24,6 +24,15 @@ import { DESTINATION_LIST } from "../constants/destinations";
  *     expense sheet's payload, and balances update again after spending
  *   ✓ the expense currency picker offers a currency available ONLY via an
  *     exchange-derived effective rate (absent from the standard list)
+ *   ✓ editing an exchange (pencil) → form pre-fills from the row, changed
+ *     amounts save via PATCH, the row and its derived rate update, and the
+ *     cash balances recompute after the query invalidation
+ *   ✓ deleting an exchange (trash + accepted window.confirm) → row disappears,
+ *     balances revert to the brought cash, "no exchanges" text shows
+ *
+ * NOTE: on Expo-web the delete confirmation goes through utils/alert.ts,
+ * which uses window.confirm — so the delete test handles a Playwright
+ * `dialog` event instead of asserting on DOM.
  *
  * Strategy (same as edit-plan-cancel.spec.ts): no real external user or trip.
  * Route intercepts fake:
@@ -280,6 +289,52 @@ async function setupMocks(
     },
   );
 
+  // Edit / delete a recorded exchange. The card invalidates the trip query
+  // after either mutation, so the follow-up GET re-derives effective rates
+  // and cash balances from the mutated state — exactly like the server.
+  await page.route("**/api/external/exchanges/*", (route) => {
+    const method = route.request().method();
+    const id = Number(route.request().url().split("/").pop());
+    if (method === "PATCH") {
+      const body = JSON.parse(route.request().postData() ?? "{}") as Partial<{
+        fromCurrency: string;
+        amountGiven: number;
+        toCurrency: string;
+        amountReceived: number;
+      }>;
+      const x = state.exchanges.find((e) => e.id === id);
+      if (!x) {
+        route.fulfill({
+          status: 404,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "Exchange not found" }),
+        });
+        return;
+      }
+      x.fromCurrency = body.fromCurrency ?? x.fromCurrency;
+      x.toCurrency = body.toCurrency ?? x.toCurrency;
+      x.amountGiven = body.amountGiven ?? x.amountGiven;
+      x.amountReceived = body.amountReceived ?? x.amountReceived;
+      x.rate = x.amountGiven > 0 ? x.amountReceived / x.amountGiven : 0;
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ success: true }),
+      });
+      return;
+    }
+    if (method === "DELETE") {
+      state.exchanges = state.exchanges.filter((e) => e.id !== id);
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ success: true }),
+      });
+      return;
+    }
+    route.continue();
+  });
+
   // Record an expense: append to state and remember the raw payload so tests
   // can assert which exchangeRate the sheet actually applied.
   await page.route(
@@ -455,5 +510,102 @@ describeMetroOnly("External trip: cash exchange flow — mobile", () => {
     await expect(page.getByTestId("external-currency-MMK")).toBeVisible();
     await expect(page.getByTestId("external-currency-USD")).toBeVisible();
     await expect(page.getByTestId("external-currency-LAK")).toBeVisible();
+  });
+
+  test("editing an exchange updates the row, derived rate, and cash balances", async ({
+    page,
+  }) => {
+    // Seeded: 100 USD → 3,500 THB (rate 35). Edit to 200 USD → 7,400 THB
+    // (rate 37) and confirm the row, its derived rate, and the balance chips
+    // all reflect the PATCHed amounts after the query invalidation.
+    await setupMocks(page, [{ currency: "USD", rate: 20_000 }], seedThbExchange);
+    await openDetail(page);
+
+    const row = page.getByTestId("external-exchange-row-501");
+    await expect(row).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId("external-balance-USD")).toContainText(
+      "900",
+    );
+    await expect(page.getByTestId("external-balance-THB")).toContainText(
+      "3,500",
+    );
+
+    // Pencil → the form opens pre-filled with the exchange's current values
+    // (amounts render through formatAmountInput, so received shows "3,500").
+    await page.getByTestId("external-edit-exchange-501").click();
+    await expect(page.getByTestId("external-exchange-form")).toBeVisible();
+    await expect(page.getByTestId("external-exchange-given")).toHaveValue(
+      "100",
+    );
+    await expect(page.getByTestId("external-exchange-received")).toHaveValue(
+      "3,500",
+    );
+
+    // Change both amounts; the live derived-rate line tracks the new values.
+    await page.getByTestId("external-exchange-given").fill("200");
+    await page.getByTestId("external-exchange-received").fill("7400");
+    await expect(
+      page.getByTestId("external-exchange-derived-rate"),
+    ).toHaveText(t.external.exchangeDerivedRate("USD", "THB", "37"));
+
+    // Save → PATCH → invalidation → refetch returns the mutated state.
+    await page.getByTestId("external-save-exchange").click();
+    await expect(page.getByTestId("external-exchange-form")).toBeHidden({
+      timeout: 10_000,
+    });
+
+    // Row and its derived rate update in place (same id, new amounts).
+    await expect(row).toContainText("200 USD", { timeout: 10_000 });
+    await expect(row).toContainText("7,400 THB");
+    await expect(row).toContainText(
+      t.external.exchangeDerivedRate("USD", "THB", "37"),
+    );
+
+    // Balances recompute: USD 1,000 − 200 = 800; THB = 7,400.
+    await expect(page.getByTestId("external-balance-USD")).toContainText(
+      "800",
+      { timeout: 10_000 },
+    );
+    await expect(page.getByTestId("external-balance-THB")).toContainText(
+      "7,400",
+    );
+  });
+
+  test("deleting an exchange removes the row and reverts cash balances", async ({
+    page,
+  }) => {
+    // Seeded: 100 USD → 3,500 THB. Accepting the window.confirm dialog must
+    // DELETE the exchange, remove the row, show the empty-list text, and
+    // revert the balances to the brought cash only.
+    await setupMocks(page, [{ currency: "USD", rate: 20_000 }], seedThbExchange);
+    await openDetail(page);
+
+    const row = page.getByTestId("external-exchange-row-501");
+    await expect(row).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId("external-balance-USD")).toContainText(
+      "900",
+    );
+    await expect(page.getByTestId("external-balance-THB")).toContainText(
+      "3,500",
+    );
+
+    // Trash → utils/alert.ts shows a browser window.confirm on Expo-web →
+    // accept it via Playwright dialog handling (not DOM assertions).
+    page.once("dialog", (dialog) => {
+      expect(dialog.type()).toBe("confirm");
+      expect(dialog.message()).toContain(t.external.exchangeDeleteConfirm);
+      dialog.accept();
+    });
+    await page.getByTestId("external-delete-exchange-501").click();
+
+    // Row disappears, the empty-list text returns, balances revert.
+    await expect(row).toBeHidden({ timeout: 10_000 });
+    const card = page.getByTestId("external-exchange-card");
+    await expect(card.getByText(t.external.exchangeNoExchanges)).toBeVisible();
+    await expect(page.getByTestId("external-balance-USD")).toContainText(
+      "1,000",
+      { timeout: 10_000 },
+    );
+    await expect(page.getByTestId("external-balance-THB")).toBeHidden();
   });
 });
