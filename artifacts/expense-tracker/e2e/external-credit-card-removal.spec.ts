@@ -54,6 +54,7 @@ const TRIP_ID = 78_778;
 
 const CASH_LAK = 5_000_000;
 const CREDIT_LIMIT_LAK = 2_000_000;
+const NEW_CREDIT_LIMIT_LAK = 3_000_000;
 const EXPENSE_LAK = 500_000;
 
 const EXTERNAL_USER = {
@@ -434,6 +435,130 @@ test.describe("External trip: credit-card removal heals expenses to cash (web)",
     await expect(page.getByTestId("chip-pay-credit")).toHaveCount(0);
 
     // ── 5. Saving keeps paymentMethod CASH (client half of the heal) ────────
+    await page.getByTestId("button-external-save-expense").click();
+    await expect
+      .poll(() => mocks.lastExpensePatchBody(), { timeout: 10_000 })
+      .not.toBeNull();
+    expect(mocks.lastExpensePatchBody()!.paymentMethod).toBe("CASH");
+    expect(mocks.getState().expenses[0].paymentMethod).toBe("CASH");
+  });
+
+  /**
+   * Round trip: remove the card (server heals CREDIT_CARD → CASH), then
+   * RE-ADD a card with a fresh limit. The healed expense must STAY cash —
+   * the funding split shows the historical spend in the cash column, the
+   * new card starts with zero spent and its full limit remaining, and the
+   * expense modal shows the Cash chip selected. A regression here would
+   * silently move old cash spending under the new card's limit.
+   */
+  test("re-adding a card after removal keeps healed spending in the cash column with a fresh credit limit", async ({
+    page,
+  }) => {
+    const mocks = await setupMocks(page);
+
+    // ── 1. Detail with the original card; then remove it via the dialog ─────
+    await page.goto(`/external/trips/${TRIP_ID}`, {
+      waitUntil: "domcontentloaded",
+    });
+    await expect(
+      page.locator("h1").filter({ hasText: "E2E Card Removal Trip" }),
+    ).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("card-funding-split")).toBeVisible();
+
+    await page.getByTestId("button-edit-trip").click();
+    await expect(page.getByTestId("dialog-edit-chooser")).toBeVisible({
+      timeout: 5_000,
+    });
+    await page.getByTestId("button-edit-plan").click();
+    await expect(page.getByTestId("dialog-edit-plan")).toBeVisible({
+      timeout: 5_000,
+    });
+    const cardToggle = page.getByTestId("checkbox-edit-credit-card");
+    await expect(cardToggle).toBeChecked();
+    await cardToggle.uncheck();
+    await page.getByTestId("button-save-plan").click();
+    await expect(page.getByTestId("dialog-edit-plan")).toBeHidden({
+      timeout: 10_000,
+    });
+
+    // The mock's heal (mirroring the server) ran: card gone, expense CASH.
+    await expect(page.getByTestId("card-funding-split")).toHaveCount(0, {
+      timeout: 10_000,
+    });
+    expect(mocks.tripPatchCount()).toBe(1);
+    expect(mocks.getState().creditCardAmounts).toBeNull();
+    expect(mocks.getState().expenses[0].paymentMethod).toBe("CASH");
+
+    // ── 2. Re-add a card with a NEW limit through the same dialog ───────────
+    await page.getByTestId("button-edit-trip").click();
+    await expect(page.getByTestId("dialog-edit-chooser")).toBeVisible({
+      timeout: 5_000,
+    });
+    await page.getByTestId("button-edit-plan").click();
+    await expect(page.getByTestId("dialog-edit-plan")).toBeVisible({
+      timeout: 5_000,
+    });
+
+    // The card is gone, so the toggle starts unchecked and the limit field
+    // is empty when re-checked — a truly fresh card, not the old one.
+    const cardToggle2 = page.getByTestId("checkbox-edit-credit-card");
+    await expect(cardToggle2).not.toBeChecked();
+    await cardToggle2.check();
+    const limitInput = page.getByTestId("input-edit-credit-limit");
+    await expect(limitInput).toBeVisible();
+    await expect(limitInput).toHaveValue("");
+    await limitInput.fill(String(NEW_CREDIT_LIMIT_LAK));
+
+    await page.getByTestId("button-save-plan").click();
+    await expect(page.getByTestId("dialog-edit-plan")).toBeHidden({
+      timeout: 10_000,
+    });
+
+    // The re-add PATCH carries ONLY the new card breakdown — the wire
+    // contract the server keys off. A non-empty creditCardAmounts must never
+    // trigger the heal, so the stored expense stays CASH.
+    expect(mocks.tripPatchCount()).toBe(2);
+    const patch = mocks.lastTripPatchBody()!;
+    expect(patch.creditCardAmounts).toEqual([
+      { currency: "LAK", amount: NEW_CREDIT_LIMIT_LAK },
+    ]);
+    expect(mocks.getState().expenses[0].paymentMethod).toBe("CASH");
+
+    // ── 3. Refetched detail: funding split is back — old spend in the CASH
+    //       column, credit spent zero, full new limit remaining.
+    await expect(page.getByTestId("card-funding-split")).toBeVisible({
+      timeout: 10_000,
+    });
+    await expect(page.getByTestId("text-total-credit")).toContainText(
+      "3,000,000",
+    );
+    await expect(page.getByTestId("text-cash-spent")).toHaveText(
+      t.external.fundingSpent("₭500,000"),
+    );
+    await expect(page.getByTestId("text-cash-remaining")).toHaveText(
+      t.external.fundingRemaining("₭4,500,000"),
+    );
+    await expect(page.getByTestId("text-credit-spent")).toHaveText(
+      t.external.fundingSpent("₭0"),
+    );
+    await expect(page.getByTestId("text-credit-remaining")).toHaveText(
+      t.external.fundingRemaining("₭3,000,000"),
+    );
+
+    // ── 4. The healed expense reopened in the modal shows the Cash chip
+    //       selected (not Credit) now that the chips are visible again.
+    await page.getByTestId("button-edit-expense-1").click();
+    await expect(page.getByTestId("input-external-amount")).toBeVisible({
+      timeout: 5_000,
+    });
+    const cashChip = page.getByTestId("chip-pay-cash");
+    const creditChip = page.getByTestId("chip-pay-credit");
+    await expect(cashChip).toBeVisible();
+    await expect(creditChip).toBeVisible();
+    await expect(cashChip).toHaveClass(/border-primary/);
+    await expect(creditChip).not.toHaveClass(/border-primary/);
+
+    // ── 5. Saving through the modal keeps the expense CASH ──────────────────
     await page.getByTestId("button-external-save-expense").click();
     await expect
       .poll(() => mocks.lastExpensePatchBody(), { timeout: 10_000 })
