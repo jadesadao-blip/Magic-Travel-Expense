@@ -113,6 +113,12 @@ interface MockState {
   nextId: number;
   /** Body of the most recent POST /expenses, for payload assertions. */
   lastExpenseBody: Record<string, unknown> | null;
+  /**
+   * When set, PATCH/DELETE on an exchange answer the server's "rate in use"
+   * guard: 422 { code: EXCHANGE_RATE_IN_USE, currencies } and the state is
+   * NOT mutated — mirroring artifacts/api-server/src/routes/external.ts.
+   */
+  rateInUseCurrencies: string[] | null;
 }
 
 /**
@@ -219,6 +225,7 @@ async function setupMocks(
     expenses: [],
     nextId: 501,
     lastExpenseBody: null,
+    rateInUseCurrencies: null,
   };
   seed?.(state);
 
@@ -293,6 +300,23 @@ async function setupMocks(
   await page.route("**/api/external/exchanges/*", (route) => {
     const method = route.request().method();
     const id = Number(route.request().url().split("/").pop());
+    if (
+      state.rateInUseCurrencies &&
+      (method === "PATCH" || method === "DELETE")
+    ) {
+      // Same 422 shape the real server sends when the exchange is the only
+      // rate source for a currency that still has expenses recorded in it.
+      route.fulfill({
+        status: 422,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: `Cannot change this exchange: expenses are recorded in ${state.rateInUseCurrencies.join(", ")} and rely on it for their rate. Edit or re-map those expenses first.`,
+          code: "EXCHANGE_RATE_IN_USE",
+          currencies: state.rateInUseCurrencies,
+        }),
+      });
+      return;
+    }
     if (method === "PATCH") {
       const body = JSON.parse(route.request().postData() ?? "{}") as Partial<{
         fromCurrency: string;
@@ -592,5 +616,90 @@ test.describe("External trip: cash exchange flow (web)", () => {
     await page.getByTestId("select-external-currency").click();
     await expect(page.getByRole("option", { name: /USD/ })).toBeVisible();
     await expect(page.getByRole("option", { name: /THB/ })).not.toBeVisible();
+  });
+
+  test("blocked delete (rate in use) shows the stranded-currency warning and changes nothing", async ({
+    page,
+  }) => {
+    // The seeded exchange is THB's only rate source and THB "still has
+    // expenses", so the server refuses the DELETE with a 422
+    // { code: EXCHANGE_RATE_IN_USE, currencies: ["THB"] }. The card must
+    // surface the specific localized warning — not the generic delete-failed
+    // toast — and the row/balances must stay exactly as they were.
+    const state = await setupMocks(
+      page,
+      [{ currency: "USD", rate: 20_000 }],
+      seedExchange,
+    );
+    state.rateInUseCurrencies = ["THB"];
+    await openDetailPage(page);
+
+    const row = page.getByTestId("row-exchange-501");
+    await expect(row).toBeVisible();
+    await expect(page.getByTestId("balance-USD")).toContainText("900");
+    await expect(page.getByTestId("balance-THB")).toContainText("3,500");
+
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByTestId("button-delete-exchange-501").click();
+
+    // The specific "rate in use" toast, naming the stranded currency.
+    await expect(
+      page.getByText(t.external.exchangeRateInUse("THB"), { exact: true }),
+    ).toBeVisible({ timeout: 10_000 });
+    // And NOT the generic delete-failed message.
+    await expect(
+      page.getByText(t.external.exchangeDeleteFail, { exact: true }),
+    ).not.toBeVisible();
+
+    // The row survives and the balances are untouched.
+    await expect(row).toBeVisible();
+    await expect(row).toContainText("100 USD");
+    await expect(row).toContainText("3,500 THB");
+    await expect(page.getByTestId("balance-USD")).toContainText("900");
+    await expect(page.getByTestId("balance-THB")).toContainText("3,500");
+  });
+
+  test("blocked edit (rate in use) shows the stranded-currency warning and changes nothing", async ({
+    page,
+  }) => {
+    // Editing the exchange away from THB would strand THB expenses without a
+    // rate source, so the PATCH returns the same 422. The save handler must
+    // map it to the localized warning and leave the row and balances alone.
+    const state = await setupMocks(
+      page,
+      [{ currency: "USD", rate: 20_000 }],
+      seedExchange,
+    );
+    state.rateInUseCurrencies = ["THB"];
+    await openDetailPage(page);
+
+    const row = page.getByTestId("row-exchange-501");
+    await expect(row).toBeVisible();
+    await expect(page.getByTestId("balance-USD")).toContainText("900");
+    await expect(page.getByTestId("balance-THB")).toContainText("3,500");
+
+    await page.getByTestId("button-edit-exchange-501").click();
+    await expect(page.getByTestId("form-exchange")).toBeVisible();
+    await page.getByTestId("input-exchange-given").fill("200");
+    await page.getByTestId("input-exchange-received").fill("7400");
+    await page.getByTestId("button-save-exchange").click();
+
+    // The specific "rate in use" toast, naming the stranded currency.
+    await expect(
+      page.getByText(t.external.exchangeRateInUse("THB"), { exact: true }),
+    ).toBeVisible({ timeout: 10_000 });
+    // And NOT the generic save-failed / no-rate messages.
+    await expect(
+      page.getByText(t.external.exchangeSaveFail, { exact: true }),
+    ).not.toBeVisible();
+
+    // The row keeps its original amounts and the balances are untouched.
+    await expect(row).toContainText("100 USD");
+    await expect(row).toContainText("3,500 THB");
+    await expect(page.getByTestId("exchange-rate-501")).toHaveText(
+      t.external.exchangeDerivedRate("USD", "THB", "35"),
+    );
+    await expect(page.getByTestId("balance-USD")).toContainText("900");
+    await expect(page.getByTestId("balance-THB")).toContainText("3,500");
   });
 });
