@@ -1,0 +1,52 @@
+Status report (read-only — do NOT change code): give me a 
+complete inventory of what the MOBILE app 
+(expense-tracker-mobile) currently has, per role, so I can 
+decide what still needs fixing. For each item: 
+✅ Working | ⚠️ Partial | ❌ Broken | 🚫 Not built — with 
+the screen file.
+
+━━━ A. NAVIGATION & ROUTES ━━━
+1. What bottom-tab layout does EACH role get? List the 
+   tabs for: EMPLOYEE, PRESIDENT, FINANCE, ADMIN, 
+   SUPER_ADMIN, EXTERNAL.
+2. Which tabs/routes currently 404 ("Page Not Found")? 
+   List every screen that's referenced but missing.
+3. Is there a Profile/Settings screen? Which roles can 
+   reach it?
+4. Is there a LOG OUT button? Which roles can log out, 
+   which can't?
+
+━━━ B. SCREENS THAT EXIST ━━━
+List every screen file under app/ and what it does. 
+Group by:
+- Auth (sign-in, onboarding)
+- Employee (dashboard, trips list, trip detail, record 
+  expense, approvals, advances, settings)
+- External (trips, create trip, activity/expense, detail)
+- Shared
+
+━━━ C. FEATURE PARITY WITH WEB ━━━
+For each, does mobile match web or lag behind?
+1. External: simplified create form, activity/expense 
+   modal (day/time-slot/type/details/amount/photo), day 
+   sections + slot icons, expense summary (tags, colored 
+   amount, recorded-by), i18n type tags, thousand 
+   separators, destination currency, plan sharing.
+2. Employee: multi-traveller split, per diem, approval, 
+   budget summary, exchange/ledger.
+3. Profile: avatar upload, edit name.
+
+━━━ D. VISUAL / NATIVE QUALITY ━━━
+1. Font: is Noto Sans Lao actually applied everywhere 
+   (no serif fallback)?
+2. Icons: do all icons render (no □ tofu boxes)?
+3. Any horizontal overflow / cards not fitting the screen?
+4. Native components (bottom tabs, stack headers, 
+   SafeAreaView) or web-style layouts?
+5. Data parity: does mobile load the same full data as web?
+
+━━━ E. KNOWN BUGS ━━━
+List everything currently broken or half-done on mobile.
+
+Be honest about what's real vs stubbed vs missing. Don't 
+change anything — just report.
