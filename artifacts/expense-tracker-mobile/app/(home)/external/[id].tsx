@@ -148,6 +148,18 @@ export default function ExternalTripDetail() {
   const [editCashAmountsInitial, setEditCashAmountsInitial] = useState<
     Record<string, string>
   >({});
+  // Credit-card limit rows, mirroring the web edit dialog: the toggle plus a
+  // per-currency limit breakdown. Unchecking the toggle (or blanking every
+  // row) sends `creditCardAmounts: []` — the server's signal to clear the
+  // stored card. The initial snapshots keep untouched saves from re-sending.
+  const [editHasCreditCard, setEditHasCreditCard] = useState(false);
+  const [editHasCreditCardInitial, setEditHasCreditCardInitial] = useState(false);
+  const [editCreditAmounts, setEditCreditAmounts] = useState<
+    Record<string, string>
+  >({});
+  const [editCreditAmountsInitial, setEditCreditAmountsInitial] = useState<
+    Record<string, string>
+  >({});
   const [savingPlan, setSavingPlan] = useState(false);
 
   const [expenseSheetOpen, setExpenseSheetOpen] = useState(false);
@@ -380,6 +392,19 @@ export default function ExternalTripDetail() {
     setEditCashAmounts(seeded);
     setEditCashAmountsInitial(seeded);
 
+    // Credit-card limit rows: seeded from the stored per-currency breakdown.
+    const seededCredit: Record<string, string> = {};
+    if (trip.creditCardAmounts && trip.creditCardAmounts.length > 0) {
+      for (const c of trip.creditCardAmounts) {
+        seededCredit[c.currency] = formatLiveNumber(String(c.amount));
+      }
+    }
+    const hasCard = Object.keys(seededCredit).length > 0;
+    setEditHasCreditCard(hasCard);
+    setEditHasCreditCardInitial(hasCard);
+    setEditCreditAmounts(seededCredit);
+    setEditCreditAmountsInitial(seededCredit);
+
     setEditPlanOpen(true);
   }
 
@@ -411,6 +436,7 @@ export default function ExternalTripDetail() {
       endDate?: string;
       exchangeRates?: ExternalExchangeRate[];
       cashAmounts?: { currency: string; amount: number }[];
+      creditCardAmounts?: { currency: string; amount: number }[];
     } = {};
     const name = editPlanName.trim();
     if (name !== trip.tripName) payload.tripName = name;
@@ -464,6 +490,48 @@ export default function ExternalTripDetail() {
       );
     if (cashChanged || (ratesChanged && cashEntries.length > 0)) {
       payload.cashAmounts = cashEntries;
+    }
+
+    // Credit-card limit rows: same field-presence contract as cash. Unchecking
+    // the toggle (or blanking all rows) sends [] which clears the stored card.
+    const creditEntries: { currency: string; amount: number }[] = [];
+    if (editHasCreditCard) {
+      for (const code of editCreditRowCurrencies) {
+        const raw = (editCreditAmounts[code] ?? "").replace(/,/g, "").trim();
+        if (raw === "") continue;
+        const n = Number(raw);
+        if (!Number.isFinite(n) || n <= 0) {
+          showAlert(t.errorTitle, t.invalidBudget);
+          return;
+        }
+        const rate =
+          code === "LAK"
+            ? 1
+            : draftRates.find((r) => r.currency === code)?.rate ?? 0;
+        if (!(rate > 0)) {
+          showAlert(t.errorTitle, t.rateInvalidFor(code));
+          return;
+        }
+        creditEntries.push({ currency: code, amount: n });
+      }
+    }
+    const creditToggleChanged = editHasCreditCard !== editHasCreditCardInitial;
+    const creditChanged =
+      creditToggleChanged ||
+      JSON.stringify(
+        editCreditRowCurrencies.map((c) => [
+          c,
+          (editCreditAmounts[c] ?? "").replace(/,/g, "").trim(),
+        ]),
+      ) !==
+        JSON.stringify(
+          editCreditRowCurrencies.map((c) => [
+            c,
+            (editCreditAmountsInitial[c] ?? "").replace(/,/g, "").trim(),
+          ]),
+        );
+    if (creditChanged || (ratesChanged && creditEntries.length > 0)) {
+      payload.creditCardAmounts = creditEntries;
     }
 
     if (Object.keys(payload).length === 0) {
@@ -565,6 +633,16 @@ export default function ExternalTripDetail() {
     ...draftRates.map((r) => r.currency),
     ...Object.keys(editCashAmounts).filter(
       (c) => (editCashAmounts[c] ?? "").trim() !== "",
+    ),
+  ].filter((code, i, arr) => arr.indexOf(code) === i);
+
+  // Credit-limit rows follow the same shape: base + rate currencies + any
+  // currency already carrying a seeded credit value.
+  const editCreditRowCurrencies = [
+    trip.baseCurrency,
+    ...draftRates.map((r) => r.currency),
+    ...Object.keys(editCreditAmounts).filter(
+      (c) => (editCreditAmounts[c] ?? "").trim() !== "",
     ),
   ].filter((code, i, arr) => arr.indexOf(code) === i);
 
@@ -1530,6 +1608,57 @@ export default function ExternalTripDetail() {
                       <Text style={s.rateCurrencyLabel}>{code}</Text>
                     </View>
                   ))}
+                </View>
+
+                {/* Credit card limit, same row pattern as cash */}
+                <View style={{ gap: 6 }}>
+                  <Pressable
+                    style={s.toggleRow}
+                    onPress={() => setEditHasCreditCard((v) => !v)}
+                    disabled={savingPlan}
+                    testID="external-edit-credit-card-toggle"
+                  >
+                    <View style={[s.checkbox, editHasCreditCard && s.checkboxOn]}>
+                      {editHasCreditCard && (
+                        <Feather
+                          name="check"
+                          size={13}
+                          color={colors.primaryForeground}
+                        />
+                      )}
+                    </View>
+                    <Text style={s.summaryLabel}>{t.creditCardToggle}</Text>
+                  </Pressable>
+                  {editHasCreditCard && (
+                    <>
+                      <Text style={s.summaryLabel}>{t.creditLimitLabel}</Text>
+                      {editCreditRowCurrencies.map((code) => (
+                        <View key={code} style={s.destPickerRow}>
+                          <TextInput
+                            style={[s.input, { flex: 1, height: 42 }]}
+                            value={editCreditAmounts[code] ?? ""}
+                            onChangeText={(v) =>
+                              setEditCreditAmounts((prev) => ({
+                                ...prev,
+                                [code]: formatLiveNumber(v),
+                              }))
+                            }
+                            keyboardType="decimal-pad"
+                            placeholder={t.totalCashPlaceholder}
+                            placeholderTextColor={colors.mutedForeground}
+                            editable={!savingPlan}
+                            testID={
+                              code === trip.baseCurrency
+                                ? "external-edit-credit-limit"
+                                : `external-edit-credit-limit-${code}`
+                            }
+                          />
+                          <Text style={s.rateCurrencyLabel}>{code}</Text>
+                        </View>
+                      ))}
+                      <Text style={s.modalSubtitle}>{t.creditLimitHint}</Text>
+                    </>
+                  )}
                 </View>
 
                 {/* Exchange rates (inline editor) */}
@@ -2709,6 +2838,25 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       flexDirection: "row",
       alignItems: "center",
       gap: 8,
+    },
+    toggleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      paddingVertical: 2,
+    },
+    checkbox: {
+      width: 20,
+      height: 20,
+      borderRadius: 5,
+      borderWidth: 1.5,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    checkboxOn: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
     },
     destPickerText: {
       fontFamily: "NotoSansLao_400Regular",
