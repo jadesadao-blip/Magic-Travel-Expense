@@ -19,7 +19,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { showAlert } from "@/utils/alert";
+import { useClerk } from "@clerk/expo";
+import { showAlert, showConfirm } from "@/utils/alert";
 import { useColors } from "@/hooks/useColors";
 import { useI18n } from "@/i18n";
 import UserAvatar from "@/components/UserAvatar";
@@ -40,6 +41,15 @@ export default function ExternalProfileScreen() {
   const { data: user } = useGetCurrentUser();
   const { mutateAsync: updateUser, isPending: saving } = useUpdateCurrentUser();
   const { mutateAsync: requestUpload } = useRequestUploadUrl();
+  const { signOut } = useClerk();
+
+  function handleSignOut() {
+    showConfirm(t.signOut, t.signOutMessage, () => signOut(), {
+      confirmText: t.signOutConfirm,
+      cancelText: t.cancel,
+      destructive: true,
+    });
+  }
 
   const [fullName, setFullName] = useState("");
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
@@ -170,6 +180,15 @@ export default function ExternalProfileScreen() {
             <Text style={s.saveBtnText}>{t.save}</Text>
           )}
         </Pressable>
+
+        <Pressable
+          style={({ pressed }) => [s.signOutBtn, pressed && { opacity: 0.8 }]}
+          onPress={handleSignOut}
+          testID="external-profile-sign-out"
+        >
+          <Feather name="log-out" size={16} color={colors.destructive} />
+          <Text style={s.signOutText}>{t.signOut}</Text>
+        </Pressable>
       </View>
     </View>
   );
@@ -249,6 +268,23 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 15,
       color: colors.primaryForeground,
+    },
+    signOutBtn: {
+      width: "100%",
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      borderWidth: 1,
+      borderColor: colors.destructive,
+      borderRadius: colors.radius,
+      paddingVertical: 14,
+      marginTop: 4,
+    },
+    signOutText: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 15,
+      color: colors.destructive,
     },
   });
 }

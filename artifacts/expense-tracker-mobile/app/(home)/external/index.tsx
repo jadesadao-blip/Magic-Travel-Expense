@@ -7,7 +7,7 @@ import {
 import { Feather } from "@expo/vector-icons";
 import { useClerk } from "@clerk/expo";
 import { useRouter } from "expo-router";
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -75,12 +75,29 @@ export default function ExternalTripsList() {
   const { data: user } = useGetCurrentUser();
   const { mutateAsync: deleteTrip } = useDeleteTrip();
 
+  const signOutTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (signOutTimer.current) clearTimeout(signOutTimer.current);
+    };
+  }, []);
+
   function handleSignOut() {
-    showConfirm(t.signOut, t.signOutMessage, () => signOut(), {
-      confirmText: t.signOutConfirm,
-      cancelText: t.cancel,
-      destructive: true,
-    });
+    const confirm = () =>
+      showConfirm(t.signOut, t.signOutMessage, () => signOut(), {
+        confirmText: t.signOutConfirm,
+        cancelText: t.cancel,
+        destructive: true,
+      });
+    if (Platform.OS === "web") {
+      confirm();
+    } else {
+      // iOS/Android silently drop an Alert that is presented while the
+      // avatar-menu Alert is still dismissing, which made sign-out appear to
+      // do nothing. Defer the confirm until the menu has fully closed.
+      if (signOutTimer.current) clearTimeout(signOutTimer.current);
+      signOutTimer.current = setTimeout(confirm, 500);
+    }
   }
 
   function handleAvatarMenu() {
