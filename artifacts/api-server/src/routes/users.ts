@@ -115,18 +115,10 @@ router.patch("/me", requireAuth, async (req: Request, res: Response): Promise<vo
   if (rest.fullName !== undefined && rest.fullName.trim() !== "") {
     updateData.needsProfileUpdate = false;
   }
-  // Auto-activate PENDING users who complete their profile (fullName + department).
-  // This unblocks the onboarding flow for newly provisioned accounts.
-  // The President sits above all departments, so a name alone activates them —
-  // they are never asked to pick a department.
-  const isPresident = req.appUser!.role === "PRESIDENT";
-  if (
-    req.appUser!.status === "PENDING" &&
-    rest.fullName?.trim() &&
-    (isPresident || rest.department?.trim())
-  ) {
-    updateData.status = "ACTIVE";
-  }
+  // Self-signup accounts (employee AND external/personal) stay PENDING after
+  // completing onboarding — an admin must approve them from the admin users
+  // page. Profile completion must therefore never flip status to ACTIVE here.
+  // Admin-created accounts are inserted as ACTIVE directly and are unaffected.
 
   const [updated] = await db
     .update(usersTable)

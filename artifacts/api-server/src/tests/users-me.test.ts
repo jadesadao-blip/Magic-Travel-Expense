@@ -607,40 +607,15 @@ describe("PATCH /api/me", () => {
   });
 
   // -------------------------------------------------------------------------
-  // PENDING → ACTIVE auto-activation on profile completion.
+  // Self-signup accounts stay PENDING after profile completion.
   //
-  // The President sits above all departments and is never asked to pick one,
-  // so submitting a name alone must flip them to ACTIVE. Every other role
-  // still needs BOTH a name and a department; a name alone keeps them PENDING.
-  // These guard the onboarding gate against silently forcing the President
-  // back into department selection.
+  // Every self-signup (employee, President, or external/personal) must remain
+  // PENDING until an admin explicitly approves them from the admin users page.
+  // PATCH /me must therefore never write status — completing onboarding is not
+  // an approval. Admin-created accounts are inserted as ACTIVE directly.
   // -------------------------------------------------------------------------
 
-  it("auto-activates a PENDING PRESIDENT who submits only a fullName (no department)", async () => {
-    state.requestingUser = {
-      ...state.requestingUser,
-      role: "PRESIDENT",
-      status: "PENDING",
-    };
-    state.updatedUserRow = makeUserRow({
-      role: "PRESIDENT",
-      status: "ACTIVE",
-      fullName: "Bounnhong",
-      department: null,
-    });
-
-    const res = await request(app)
-      .patch("/api/me")
-      .send({ fullName: "Bounnhong" });
-
-    expect(res.status).toBe(200);
-    // The route must promote the President to ACTIVE without a department.
-    expect(state.capturedUpdateValues).toMatchObject({ status: "ACTIVE" });
-    expect(state.capturedUpdateValues).not.toHaveProperty("department");
-    expect(res.body.status).toBe("ACTIVE");
-  });
-
-  it("keeps a PENDING EMPLOYEE PENDING when they submit a fullName but no department", async () => {
+  it("keeps a PENDING EMPLOYEE PENDING even when they submit fullName AND department", async () => {
     state.requestingUser = {
       ...state.requestingUser,
       role: "EMPLOYEE",
@@ -650,17 +625,72 @@ describe("PATCH /api/me", () => {
       role: "EMPLOYEE",
       status: "PENDING",
       fullName: "Somchai",
+      department: "Finance",
+    });
+
+    const res = await request(app)
+      .patch("/api/me")
+      .send({ fullName: "Somchai", department: "Finance" });
+
+    expect(res.status).toBe(200);
+    // Completing the profile must NOT auto-activate — admin approval required.
+    expect(state.capturedUpdateValues).not.toHaveProperty("status");
+    expect(res.body.status).toBe("PENDING");
+  });
+
+  it("keeps a PENDING PRESIDENT PENDING when they submit only a fullName", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      role: "PRESIDENT",
+      status: "PENDING",
+    };
+    state.updatedUserRow = makeUserRow({
+      role: "PRESIDENT",
+      status: "PENDING",
+      fullName: "Bounnhong",
       department: null,
     });
 
     const res = await request(app)
       .patch("/api/me")
-      .send({ fullName: "Somchai" });
+      .send({ fullName: "Bounnhong" });
 
     expect(res.status).toBe(200);
-    // Without a department, a non-President must NOT be auto-activated.
     expect(state.capturedUpdateValues).not.toHaveProperty("status");
     expect(res.body.status).toBe("PENDING");
+  });
+
+  it("keeps a PENDING external self-signup PENDING and persists the external department marker", async () => {
+    const EXTERNAL_DEPT = "ບຸກຄົນພາຍນອກ";
+    state.requestingUser = {
+      ...state.requestingUser,
+      role: "EMPLOYEE",
+      status: "PENDING",
+      department: null as unknown as string,
+    };
+    state.updatedUserRow = makeUserRow({
+      role: "EMPLOYEE",
+      status: "PENDING",
+      fullName: "Khamla",
+      department: EXTERNAL_DEPT,
+    });
+
+    const res = await request(app)
+      .patch("/api/me")
+      .send({ fullName: "Khamla", department: EXTERNAL_DEPT });
+
+    expect(res.status).toBe(200);
+    // The external department marker is written through...
+    expect(state.capturedUpdateValues).toMatchObject({
+      fullName: "Khamla",
+      department: EXTERNAL_DEPT,
+    });
+    // ...but status is untouched: the account awaits admin approval.
+    expect(state.capturedUpdateValues).not.toHaveProperty("status");
+    expect(res.body.status).toBe("PENDING");
+    expect(res.body.department).toBe(EXTERNAL_DEPT);
+    // Serialized user is flagged external so post-approval routing works.
+    expect(res.body.isExternal).toBe(true);
   });
 
   // -------------------------------------------------------------------------
@@ -718,27 +748,6 @@ describe("PATCH /api/me", () => {
     expect(state.capturedUpdateValues).not.toHaveProperty("needsProfileUpdate");
   });
 
-  it("auto-activates a PENDING EMPLOYEE once they submit both a fullName and a department", async () => {
-    state.requestingUser = {
-      ...state.requestingUser,
-      role: "EMPLOYEE",
-      status: "PENDING",
-    };
-    state.updatedUserRow = makeUserRow({
-      role: "EMPLOYEE",
-      status: "ACTIVE",
-      fullName: "Somchai",
-      department: "Finance",
-    });
-
-    const res = await request(app)
-      .patch("/api/me")
-      .send({ fullName: "Somchai", department: "Finance" });
-
-    expect(res.status).toBe(200);
-    expect(state.capturedUpdateValues).toMatchObject({ status: "ACTIVE" });
-    expect(res.body.status).toBe("ACTIVE");
-  });
 });
 
 // ---------------------------------------------------------------------------

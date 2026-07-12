@@ -6,7 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import {
   ArrowLeft, ShieldAlert, Users, Trash2, CheckCircle2, Clock,
-  UserPlus, X, ShieldCheck, BanIcon, Pencil, Eye, EyeOff,
+  UserPlus, X, ShieldCheck, BanIcon, Pencil, Eye, EyeOff, UserRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
@@ -538,6 +538,15 @@ export default function AdminUsers() {
                             <span className="text-muted-foreground font-normal"> ({user.nickName})</span>
                           ) : null}
                         </span>
+                        {user.department === EXTERNAL_DEPT && (
+                          <span
+                            data-testid={`external-badge-${user.id}`}
+                            className="inline-flex items-center gap-1 self-start text-[10px] font-semibold text-amber-600 bg-amber-500/10 border border-amber-500/30 rounded-full px-2 py-0.5"
+                          >
+                            <UserRound className="w-3 h-3" />
+                            {t.adminUsers.externalBadge}
+                          </span>
+                        )}
                         {isDeactivated && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">
                             <BanIcon className="w-3 h-3" />

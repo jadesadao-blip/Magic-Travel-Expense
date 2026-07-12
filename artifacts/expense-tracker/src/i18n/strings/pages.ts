@@ -5,6 +5,13 @@ export const pagesLo = {
   financeAdminOnly: "ໜ້ານີ້ສຳລັບ Finance ແລະ Admin ເທົ່ານັ້ນ",
 
   onboarding: {
+    accountTypeTitle: "ເລືອກປະເພດບັນຊີ",
+    accountTypeSubtitle: "ທ່ານເປັນພະນັກງານບໍລິສັດ ຫຼື ບຸກຄົນພາຍນອກ?",
+    employeeOption: "ພະນັກງານ / Employee",
+    employeeOptionDesc: "ພະນັກງານຂອງບໍລິສັດ — ໃຊ້ລະບົບເບີກຈ່າຍການເດີນທາງ",
+    externalOption: "ບຸກຄົນພາຍນອກ / Personal",
+    externalOptionDesc: "ຜູ້ໃຊ້ທົ່ວໄປ — ວາງແຜນກິດຈະກຳ ແລະ ບັນທຶກຄ່າໃຊ້ຈ່າຍເອງ",
+    backToAccountType: "ກັບຄືນ",
     title: "ຕື່ມຂໍ້ມູນໂປຣໄຟລ໌",
     subtitle: "ກ່ອນດຳເນີນຕໍ່ ກະລຸນາໃສ່ຂໍ້ມູນດ້ານລຸ່ມ",
     fullNameLabel: "ຊື່ ແລະ ນາມສະກຸນ",
@@ -135,6 +142,13 @@ export const pagesEn: PagesStrings = {
   financeAdminOnly: "This page is for Finance and Admin only",
 
   onboarding: {
+    accountTypeTitle: "Choose your account type",
+    accountTypeSubtitle: "Are you a company employee or a personal user?",
+    employeeOption: "Employee / ພະນັກງານ",
+    employeeOptionDesc: "Company employee — uses the travel expense system",
+    externalOption: "Personal / ບຸກຄົນພາຍນອກ",
+    externalOptionDesc: "Personal user — plan activities and record your own expenses",
+    backToAccountType: "Back",
     title: "Complete your profile",
     subtitle: "Before you continue, please fill in the details below",
     fullNameLabel: "First and last name",
