@@ -4,16 +4,18 @@ import * as os from "os";
 import { signInAs } from "./session";
 
 /**
- * E2E coverage for the "Edit exchange rates" dialog on the external trip
- * detail page (artifacts/expense-tracker/src/pages/external/detail.tsx).
+ * E2E coverage for exchange-rate editing on the external trip detail page
+ * (artifacts/expense-tracker/src/pages/external/detail.tsx).
  *
  * WHY THESE TESTS EXIST
  * ─────────────────────
- * The dialog lets an external-user open rate rows, add new rates, edit
- * existing values, remove rows, and save.  After save the component calls
- * updateTrip.mutateAsync → refresh() → query invalidation, and the chip strip
- * on the detail page must reflect the saved rates.  None of this path had
- * automated e2e coverage.
+ * The standalone exchange-rate dialog was merged into the "Edit plan info"
+ * dialog: rate rows are now edited inline in `dialog-edit-plan` (opened via
+ * the header Edit button → chooser → "Edit plan info", or via the badge-strip
+ * edit button). After save the component calls updateTrip.mutateAsync →
+ * refresh() → query invalidation, and the rate badge strip on the detail page
+ * must reflect the saved rates. A real-browser run is the only thing that
+ * catches portal/pointer regressions in this flow.
  *
  * Strategy
  * --------
@@ -25,17 +27,19 @@ import { signInAs } from "./session";
  *      exchangeRates we control via a closure variable (currentRates).
  *   3. Intercept PATCH /api/external/trips/:id to update currentRates from the
  *      request body and return { ok: true }.
- *   4. Navigate to /external/trips/:id.
+ *   4. Navigate to /external/trips/:id and drive the edit-plan dialog.
  *
  * After a save the component invalidates the trip query which triggers a fresh
  * GET, and because our mock is stateful it returns the mutated currentRates —
- * so the chip strip updates just as it would in production.
+ * so the badge strip updates just as it would in production.
  *
  * Covered
- *   ✓ dialog opens with existing rate chips rendered in the form rows
- *   ✓ adding a new currency rate saves correctly → new chip appears
- *   ✓ editing an existing rate value saves correctly → chip shows new value
- *   ✓ removing a rate saves correctly → chip disappears
+ *   ✓ dialog opens with existing rate values pre-loaded in the form rows
+ *   ✓ adding a new currency rate saves correctly → new badge appears
+ *   ✓ editing an existing rate value saves correctly → badge shows new value
+ *   ✓ removing a rate saves correctly → badge disappears
+ *   ✓ clearing / zeroing an existing rate disables save and fires no PATCH
+ *   ✓ the badge-strip edit button also opens the edit-plan dialog
  */
 
 const EMPLOYEE_EMAIL = "magic.employee@example.com";
@@ -61,14 +65,19 @@ function makeTripPayload(rates: Array<{ currency: string; rate: number }>) {
       endDate: "2026-04-05",
       baseCurrency: "LAK",
       exchangeRates: rates,
+      permission: "OWNER",
+      isOwner: true,
     },
     activities: [],
     expenses: [],
+    exchanges: [],
     summary: {
       plannedTotal: 5_000_000,
       actualTotal: 2_000_000,
       byActivity: [],
       byCategory: [],
+      currencyTotals: [],
+      cashBalances: [],
     },
   };
 }
@@ -84,7 +93,7 @@ const EXTERNAL_USER = {
   role: "EMPLOYEE",
 };
 
-test.describe("External trip: exchange rate editor (web)", () => {
+test.describe("External trip: exchange rate editing in the edit-plan dialog (web)", () => {
   test.use({ storageState: STORAGE_STATE_PATH });
 
   test.beforeAll(async ({ browser }) => {
@@ -182,6 +191,22 @@ test.describe("External trip: exchange rate editor (web)", () => {
     });
   }
 
+  /**
+   * Open the merged edit-plan dialog via the header "Edit" button → chooser →
+   * "Edit plan info". Works even when the trip has no rates yet (the
+   * badge-strip edit button only renders once at least one rate exists).
+   */
+  async function openEditPlanDialog(page: Parameters<typeof signInAs>[0]) {
+    await page.getByTestId("button-edit-trip").click();
+    await expect(page.getByTestId("dialog-edit-chooser")).toBeVisible({
+      timeout: 5_000,
+    });
+    await page.getByTestId("button-edit-plan").click();
+    await expect(page.getByTestId("dialog-edit-plan")).toBeVisible({
+      timeout: 5_000,
+    });
+  }
+
   // ── tests ────────────────────────────────────────────────────────────────────
 
   test("dialog opens with existing rates already populated in form rows", async ({
@@ -190,13 +215,10 @@ test.describe("External trip: exchange rate editor (web)", () => {
     await setupMocks(page, [{ currency: "USD", rate: 20_000 }]);
     await openDetailPage(page);
 
-    // The chip strip shows the initial rate before we open anything.
+    // The badge strip shows the initial rate before we open anything.
     await expect(page.getByText(/1 USD = 20,000/)).toBeVisible();
 
-    // Open the dialog.
-    await page.getByTestId("button-edit-exchange-rates").click();
-    const dialog = page.getByTestId("dialog-exchange-rates");
-    await expect(dialog).toBeVisible({ timeout: 5_000 });
+    await openEditPlanDialog(page);
 
     // The existing USD rate must be pre-loaded into its input field.
     await expect(page.getByTestId("input-rate-USD")).toBeVisible();
@@ -204,21 +226,20 @@ test.describe("External trip: exchange rate editor (web)", () => {
     expect(parseFloat(rateValue.replace(/,/g, ""))).toBe(20_000);
   });
 
-  test("adding a new currency rate saves correctly and the chip appears", async ({
+  test("adding a new currency rate saves correctly and the badge appears", async ({
     page,
   }) => {
-    // Start with no rates so we can verify the chip count goes from 0 to 1.
+    // Start with no rates so we can verify the badge strip goes from absent
+    // to showing the new rate.
     await setupMocks(page, []);
     await openDetailPage(page);
 
-    // No exchange-rate chips before adding anything.
-    await expect(page.getByTestId("button-edit-exchange-rates-badge")).not.toBeVisible();
+    // No badge strip (and no badge-strip edit button) before adding anything.
+    await expect(
+      page.getByTestId("button-edit-exchange-rates-badge"),
+    ).not.toBeVisible();
 
-    // Open dialog.
-    await page.getByTestId("button-edit-exchange-rates").click();
-    await expect(page.getByTestId("dialog-exchange-rates")).toBeVisible({
-      timeout: 5_000,
-    });
+    await openEditPlanDialog(page);
 
     // Add USD at 20,000.
     await page.getByTestId("input-new-rate-currency").fill("USD");
@@ -231,20 +252,20 @@ test.describe("External trip: exchange rate editor (web)", () => {
     });
 
     // Save.
-    await page.getByTestId("button-save-rates").click();
+    await page.getByTestId("button-save-plan").click();
 
     // Dialog must close.
-    await expect(page.getByTestId("dialog-exchange-rates")).toBeHidden({
+    await expect(page.getByTestId("dialog-edit-plan")).toBeHidden({
       timeout: 10_000,
     });
 
-    // Chip strip must now show the new rate.
+    // Badge strip must now show the new rate.
     await expect(page.getByText(/1 USD = 20,000/)).toBeVisible({
       timeout: 10_000,
     });
   });
 
-  test("editing an existing rate value saves correctly and chip reflects the new value", async ({
+  test("editing an existing rate value saves correctly and badge reflects the new value", async ({
     page,
   }) => {
     await setupMocks(page, [{ currency: "USD", rate: 20_000 }]);
@@ -252,22 +273,18 @@ test.describe("External trip: exchange rate editor (web)", () => {
 
     await expect(page.getByText(/1 USD = 20,000/)).toBeVisible();
 
-    // Open dialog and change the USD rate to 21,500.
-    await page.getByTestId("button-edit-exchange-rates").click();
-    await expect(page.getByTestId("dialog-exchange-rates")).toBeVisible({
-      timeout: 5_000,
-    });
+    await openEditPlanDialog(page);
 
     const rateInput = page.getByTestId("input-rate-USD");
     await rateInput.clear();
     await rateInput.fill("21500");
 
-    await page.getByTestId("button-save-rates").click();
-    await expect(page.getByTestId("dialog-exchange-rates")).toBeHidden({
+    await page.getByTestId("button-save-plan").click();
+    await expect(page.getByTestId("dialog-edit-plan")).toBeHidden({
       timeout: 10_000,
     });
 
-    // Chip must show the updated value.
+    // Badge must show the updated value.
     await expect(page.getByText(/1 USD = 21,500/)).toBeVisible({
       timeout: 10_000,
     });
@@ -275,7 +292,7 @@ test.describe("External trip: exchange rate editor (web)", () => {
     await expect(page.getByText(/1 USD = 20,000/)).not.toBeVisible();
   });
 
-  test("removing a rate saves correctly and chip disappears", async ({
+  test("removing a rate saves correctly and badge disappears", async ({
     page,
   }) => {
     await setupMocks(page, [
@@ -284,26 +301,24 @@ test.describe("External trip: exchange rate editor (web)", () => {
     ]);
     await openDetailPage(page);
 
-    // Both chips visible initially.
+    // Both badges visible initially.
     await expect(page.getByText(/1 USD = 20,000/)).toBeVisible();
     await expect(page.getByText(/1 THB = 580/)).toBeVisible();
 
-    // Open the dialog and remove THB.
-    await page.getByTestId("button-edit-exchange-rates").click();
-    await expect(page.getByTestId("dialog-exchange-rates")).toBeVisible({
-      timeout: 5_000,
-    });
+    await openEditPlanDialog(page);
 
+    // No expenses use THB (mock returns expenses: []), so removal is
+    // immediate — no remap confirmation step appears.
     await page.getByTestId("button-remove-rate-THB").click();
     // THB input row must disappear from the editor.
     await expect(page.getByTestId("input-rate-THB")).not.toBeVisible();
 
-    await page.getByTestId("button-save-rates").click();
-    await expect(page.getByTestId("dialog-exchange-rates")).toBeHidden({
+    await page.getByTestId("button-save-plan").click();
+    await expect(page.getByTestId("dialog-edit-plan")).toBeHidden({
       timeout: 10_000,
     });
 
-    // USD chip must remain; THB chip must be gone.
+    // USD badge must remain; THB badge must be gone.
     await expect(page.getByText(/1 USD = 20,000/)).toBeVisible({
       timeout: 10_000,
     });
@@ -318,12 +333,9 @@ test.describe("External trip: exchange rate editor (web)", () => {
 
     await expect(page.getByText(/1 USD = 20,000/)).toBeVisible();
 
-    await page.getByTestId("button-edit-exchange-rates").click();
-    await expect(page.getByTestId("dialog-exchange-rates")).toBeVisible({
-      timeout: 5_000,
-    });
+    await openEditPlanDialog(page);
 
-    const saveBtn = page.getByTestId("button-save-rates");
+    const saveBtn = page.getByTestId("button-save-plan");
     // Save starts enabled because the loaded rate is valid.
     await expect(saveBtn).toBeEnabled();
 
@@ -344,12 +356,9 @@ test.describe("External trip: exchange rate editor (web)", () => {
     const mocks = await setupMocks(page, [{ currency: "USD", rate: 20_000 }]);
     await openDetailPage(page);
 
-    await page.getByTestId("button-edit-exchange-rates").click();
-    await expect(page.getByTestId("dialog-exchange-rates")).toBeVisible({
-      timeout: 5_000,
-    });
+    await openEditPlanDialog(page);
 
-    const saveBtn = page.getByTestId("button-save-rates");
+    const saveBtn = page.getByTestId("button-save-plan");
     await expect(saveBtn).toBeEnabled();
 
     const rateInput = page.getByTestId("input-rate-USD");
@@ -362,16 +371,16 @@ test.describe("External trip: exchange rate editor (web)", () => {
     expect(mocks.patchCount()).toBe(0);
   });
 
-  test("opening dialog via the badge-strip edit button also works", async ({
+  test("opening the dialog via the badge-strip edit button also works", async ({
     page,
   }) => {
     await setupMocks(page, [{ currency: "USD", rate: 20_000 }]);
     await openDetailPage(page);
 
-    // Use the badge-strip "ແກ້ໄຂ" button instead of the header button.
+    // Use the badge-strip edit button instead of the header Edit → chooser.
     await page.getByTestId("button-edit-exchange-rates-badge").click();
 
-    const dialog = page.getByTestId("dialog-exchange-rates");
+    const dialog = page.getByTestId("dialog-edit-plan");
     await expect(dialog).toBeVisible({ timeout: 5_000 });
 
     // USD row must be pre-loaded.
