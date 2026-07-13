@@ -109,3 +109,4 @@
 - [External exchange math single source](external-exchange-shared-math.md) — effective-rate/cash-balance rules live ONLY in @workspace/currency; server + both e2e mocks import it; change rules there, never inline.
 - [route.fetch() races Clerk cookie rotation](route-fetch-clerk-401.md) — delay APIs via pause+route.continue(), never fetch()+fulfill() (intermittent 401); list spinner needs keepPreviousData in useTrips.
 - [Web e2e stale external specs](web-e2e-stale-external-specs.md) — budget-total/exchange-rates/edit-plan external specs fail for PRE-EXISTING reasons (removed UI, stale mocks); verify solo against running workflows before blaming new work.
+- [Mobile e2e testid drift guard](mobile-e2e-testid-drift-guard.md) — mobile `pnpm check` fails on spec testIds missing from app source; index spans mobile AND web src; allow-list dynamic ids.

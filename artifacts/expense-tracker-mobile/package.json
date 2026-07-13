@@ -9,7 +9,7 @@
     "serve": "node server/serve.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint app components hooks",
-    "check": "tsc -p tsconfig.json --noEmit && eslint app components hooks && node e2e/lint-no-hardcoded-lao.mjs",
+    "check": "tsc -p tsconfig.json --noEmit && eslint app components hooks && node e2e/lint-no-hardcoded-lao.mjs && node e2e/lint-testid-drift.mjs",
     "test": "TZ=America/New_York jest --passWithNoTests --maxWorkers=2",
     "test:watch": "TZ=America/New_York jest --watchAll --passWithNoTests --maxWorkers=2",
     "typecheck:watch": "tsc -p tsconfig.json --noEmit --watch",
