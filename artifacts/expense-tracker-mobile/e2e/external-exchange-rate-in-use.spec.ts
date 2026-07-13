@@ -24,6 +24,9 @@ import { DESTINATION_LIST } from "../constants/destinations";
  *   ✓ blocked EDIT with a PLAIN 422 (no EXCHANGE_RATE_IN_USE code) → the
  *     no-usable-LAK-rate warning exchangeNoRateFrom(fromCurrency), NOT the
  *     generic save-failed alert; form stays open, state untouched
+ *   ✓ blocked CREATE (add-exchange form) with a PLAIN 422 → same
+ *     exchangeNoRateFrom(fromCurrency) warning, form stays open, no new row
+ *     appears and balances are unchanged
  *
  * Strategy (same as external-cash-exchange.spec.ts): no real external user or
  * trip. Route intercepts fake:
@@ -128,8 +131,8 @@ function makeTripPayload() {
 }
 
 /**
- * Wire all API mocks. PATCH and DELETE on the exchange always answer a 422;
- * by default it carries the EXCHANGE_RATE_IN_USE code, while
+ * Wire all API mocks. POST (create), PATCH and DELETE on exchanges always
+ * answer a 422; by default it carries the EXCHANGE_RATE_IN_USE code, while
  * `plain422: true` strips the code to exercise the fallback branch (the
  * from-currency has no usable LAK rate). The returned counters let tests
  * assert the request really reached the server mock (i.e. the alert came
@@ -138,9 +141,20 @@ function makeTripPayload() {
 async function setupMocks(
   page: Page,
   options: { plain422?: boolean } = {},
-): Promise<{ patchCount: () => number; deleteCount: () => number }> {
+): Promise<{
+  patchCount: () => number;
+  deleteCount: () => number;
+  postCount: () => number;
+}> {
   let patches = 0;
   let deletes = 0;
+  let posts = 0;
+
+  const errorBody = JSON.stringify(
+    options.plain422
+      ? { error: "no usable rate" }
+      : { code: "EXCHANGE_RATE_IN_USE", currencies: ["THB"] },
+  );
 
   // NOTE: the mobile api-client fetches the profile at `/api/me`, not
   // `/api/users/me`.
@@ -189,15 +203,34 @@ async function setupMocks(
     route.fulfill({
       status: 422,
       contentType: "application/json",
-      body: JSON.stringify(
-        options.plain422
-          ? { error: "no usable rate" }
-          : { code: "EXCHANGE_RATE_IN_USE", currencies: ["THB"] },
-      ),
+      body: errorBody,
     });
   });
 
-  return { patchCount: () => patches, deleteCount: () => deletes };
+  // The CREATE path: POST from the add-exchange form is refused with the
+  // same 422 body — a regression limited to the create mutation hook (e.g.
+  // a different error type thrown) must not slip past the edit-only tests.
+  await page.route(
+    `**/api/external/trips/${MOCK_TRIP_ID}/exchanges`,
+    (route) => {
+      if (route.request().method() !== "POST") {
+        route.continue();
+        return;
+      }
+      posts += 1;
+      route.fulfill({
+        status: 422,
+        contentType: "application/json",
+        body: errorBody,
+      });
+    },
+  );
+
+  return {
+    patchCount: () => patches,
+    deleteCount: () => deletes,
+    postCount: () => posts,
+  };
 }
 
 /** Navigate to the external trip detail screen and wait for it to render. */
@@ -336,6 +369,60 @@ describeMetroOnly("External exchange rate-in-use warning — mobile", () => {
     await expect(page.getByTestId("external-exchange-form")).toBeHidden();
 
     // The row keeps its original amounts and the balances are untouched.
+    await expectStateUntouched(page);
+  });
+
+  test("create rejected with a plain 422 shows the no-usable-rate warning; form stays open, no new row", async ({
+    page,
+  }) => {
+    // Same generic-422 scenario, but through the ADD-exchange form (POST).
+    // The create branch of handleSave shares the catch with the edit branch,
+    // yet a regression limited to the create mutation hook (e.g. throwing a
+    // non-ApiError) would only show here — so it needs its own proof.
+    //
+    // The form defaults: dominant positive cash balance is THB (3,500 > 900
+    // USD) → fromCurrency THB; destination currency THB equals it, so the
+    // to-currency falls back to the next option, USD.
+    const mocks = await setupMocks(page, { plain422: true });
+
+    const alerts: string[] = [];
+    page.on("dialog", (dialog) => {
+      if (dialog.type() === "alert") alerts.push(dialog.message());
+      dialog.accept();
+    });
+
+    await openDetail(page);
+    await expectStateUntouched(page);
+    await expect(
+      page.locator('[data-testid^="external-exchange-row-"]'),
+    ).toHaveCount(1);
+
+    // Plus button → empty add form; fill both amounts and save.
+    await page.getByTestId("external-add-exchange").click();
+    await expect(page.getByTestId("external-exchange-form")).toBeVisible();
+    await page.getByTestId("external-exchange-given").fill("500");
+    await page.getByTestId("external-exchange-received").fill("14");
+    await page.getByTestId("external-save-exchange").click();
+
+    // The SPECIFIC no-usable-LAK-rate alert, naming the from-currency (THB).
+    await expect
+      .poll(() => alerts, { timeout: 10_000 })
+      .toContain(t.external.exchangeNoRateFrom("THB"));
+    // And NOT the generic save-failed or rate-in-use alerts.
+    expect(alerts).not.toContain(t.external.exchangeSaveFail);
+    expect(alerts).not.toContain(t.external.exchangeRateInUse("THB"));
+    // The alert came from the server's 422, not client-side validation.
+    expect(mocks.postCount()).toBe(1);
+
+    // The form stays open after the failed save (only success closes it).
+    await expect(page.getByTestId("external-exchange-form")).toBeVisible();
+    await page.getByTestId("external-cancel-exchange").click();
+    await expect(page.getByTestId("external-exchange-form")).toBeHidden();
+
+    // No new row appeared; the seeded row and balances are untouched.
+    await expect(
+      page.locator('[data-testid^="external-exchange-row-"]'),
+    ).toHaveCount(1);
     await expectStateUntouched(page);
   });
 });
