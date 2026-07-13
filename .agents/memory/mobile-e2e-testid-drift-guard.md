@@ -12,3 +12,4 @@ Rule: `pnpm check` in expense-tracker-mobile runs `e2e/lint-testid-drift.mjs`, w
 - Genuinely dynamic ids (e.g. `${testIDPrefix}-${c}` chips with no literal prefix) go in the ALLOWLIST at the top of the script with a comment.
 - When removing/renaming a testID in either app, run `node e2e/lint-testid-drift.mjs` (or `pnpm check`) in the mobile artifact — fix or delete the spec in the same change.
 - Removing a whole feature? Delete its spec file too (the advance-cash disbursement removal left a dead spec behind).
+- The web artifact has its own port of this guard (`artifacts/expense-tracker/e2e/lint-testid-drift.mjs`, in its `check` script, src-only index). It additionally indexes the custom `testId="..."` prop convention (components forward it to `data-testid`); keep both scripts' parsers in sync when improving one.

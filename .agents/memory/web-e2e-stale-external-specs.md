@@ -1,35 +1,40 @@
 ---
 name: Web e2e stale external specs
-description: RESOLVED (Jul 2026) — the previously always-failing external web specs were repaired or deleted; how to triage full-suite failures
+description: Resolution status of the once-stale external Playwright specs (Jul 2026) + the static drift guard that now catches selector drift
 ---
 
-# Web e2e stale external specs — RESOLVED
+# Web e2e stale external specs (now resolved)
 
-The three external specs that used to fail permanently were fixed (Jul 2026):
+As of mid-July 2026, a full `e2e-expense-tracker` run failed on three external
+specs for reasons that predated then-current work. All three are resolved:
 
-- `external-budget-total.spec.ts` — DELETED. It tested the activity-planning
+- `external-budget-total.spec.ts` — DELETED (Jul 13 2026). Tested activity-row
   UI (`input-activity-amount-*`, `budget-total-row`, `toggle-split-by-day`)
-  that an upstream "Simplify trip creation form" commit removed from
-  `src/pages/external/new.tsx`; nothing left to cover.
-- `external-exchange-rates.spec.ts` — REWRITTEN. Rates are edited inside the
-  merged edit-plan dialog (`dialog-edit-plan`, `button-save-plan`), opened via
-  header Edit → chooser → `button-edit-plan` (works with 0 rates) or the
-  `button-edit-exchange-rates-badge` strip button. Detail mocks must include
-  `summary.currencyTotals` or the page ErrorBoundaries.
-- `external-edit-plan.spec.ts` — MOCK FIXED (strict variant kept): the mocks
-  derive the kip total strictly from `cashAmounts` (LAK 1:1, others via
-  exchangeRates; NO lenient `totalCash` fallback on POST/PATCH — a client
-  regression back to the legacy key must surface as a failing test). Empty
-  array clears stored cash; a rates-only PATCH re-derives the total. All 4
+  that an upstream "Simplify trip creation form by removing activity planning"
+  commit (Jul 6 2026) deleted from `src/pages/external/new.tsx`.
+- `external-exchange-rates.spec.ts` — REWRITTEN (mid-Jul 2026): the standalone
+  rates dialog it tested was merged into `dialog-edit-plan`; the spec now
+  drives rate editing inline in the edit-plan dialog (`input-rate-*`,
+  `button-add-rate`, `button-save-plan`) with current mock payload shapes.
+  A failure here is a real regression.
+- `external-edit-plan.spec.ts` — FIXED (mid-Jul 2026): its mocks now derive
+  strictly from `cashAmounts` (no lenient `totalCash` fallback) and all 4
   tests pass solo; a failure here is a real regression.
 
-**Why:** permanently red tests train everyone to ignore failures; keep this
-list empty. These specs were verified stale by isolated runs + testid greps
-after a full e2e validation run showed a failure cascade.
+The web artifact now has its own static drift guard
+(`artifacts/expense-tracker/e2e/lint-testid-drift.mjs`, wired into its `check`
+script) that fails on spec testids missing from `src/`; it also indexes the
+custom `testId="..."` prop convention (components like MoneyStacked forward it
+to `data-testid`).
 
-**How to apply:** when the full web e2e suite fails, separate real regressions
-from `ERR_CONNECTION_REFUSED` cascades (dev server died mid-run → 0ms failures
-in unrelated specs) by re-running the suspicious spec solo: start the
-api-server + web workflows, then `timeout 100 npx playwright test <spec>`
-(reuseExistingServer is true). External detail-page mocks must carry
-`summary.currencyTotals` (required) — `cashBalances`/`exchanges` are optional.
+**Why:** these specs were verified stale by isolated runs + testid greps after
+a full e2e validation run showed 66 failures; the other ~60 were a cascade
+(dev server died mid-run → `ERR_CONNECTION_REFUSED`, 0ms failures in unrelated
+specs), likely aggravated by the 2-minute timeouts piling up.
+
+**How to apply:** when the full web e2e suite fails, first separate
+connection-refused cascades from real regressions by re-running the suspicious
+spec solo (start the api-server + web workflows, then
+`timeout 100 npx playwright test <spec>:<line>` — reuseExistingServer is true).
+Selector drift is now caught statically by the guard; mock-payload drift is
+not, so check mock shapes against current API payloads before blaming the app.
