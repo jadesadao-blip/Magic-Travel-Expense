@@ -21,6 +21,9 @@ import { DESTINATION_LIST } from "../constants/destinations";
  *     survives, balances unchanged
  *   ✓ blocked EDIT (save) → same specific alert, form stays open, and after
  *     cancelling the row keeps its original amounts and balances
+ *   ✓ blocked EDIT with a PLAIN 422 (no EXCHANGE_RATE_IN_USE code) → the
+ *     no-usable-LAK-rate warning exchangeNoRateFrom(fromCurrency), NOT the
+ *     generic save-failed alert; form stays open, state untouched
  *
  * Strategy (same as external-cash-exchange.spec.ts): no real external user or
  * trip. Route intercepts fake:
@@ -125,13 +128,16 @@ function makeTripPayload() {
 }
 
 /**
- * Wire all API mocks. PATCH and DELETE on the exchange always answer the
- * rate-in-use 422; the returned counters let tests assert the request really
- * reached the server mock (i.e. the alert came from the response, not from
- * client-side validation).
+ * Wire all API mocks. PATCH and DELETE on the exchange always answer a 422;
+ * by default it carries the EXCHANGE_RATE_IN_USE code, while
+ * `plain422: true` strips the code to exercise the fallback branch (the
+ * from-currency has no usable LAK rate). The returned counters let tests
+ * assert the request really reached the server mock (i.e. the alert came
+ * from the response, not from client-side validation).
  */
 async function setupMocks(
   page: Page,
+  options: { plain422?: boolean } = {},
 ): Promise<{ patchCount: () => number; deleteCount: () => number }> {
   let patches = 0;
   let deletes = 0;
@@ -183,10 +189,11 @@ async function setupMocks(
     route.fulfill({
       status: 422,
       contentType: "application/json",
-      body: JSON.stringify({
-        code: "EXCHANGE_RATE_IN_USE",
-        currencies: ["THB"],
-      }),
+      body: JSON.stringify(
+        options.plain422
+          ? { error: "no usable rate" }
+          : { code: "EXCHANGE_RATE_IN_USE", currencies: ["THB"] },
+      ),
     });
   });
 
@@ -277,6 +284,50 @@ describeMetroOnly("External exchange rate-in-use warning — mobile", () => {
     // And NOT the generic save-failed / no-rate alerts.
     expect(alerts).not.toContain(t.external.exchangeSaveFail);
     expect(alerts).not.toContain(t.external.exchangeNoRateFrom("USD"));
+    expect(mocks.patchCount()).toBe(1);
+
+    // The form stays open after the failed save (only success closes it).
+    await expect(page.getByTestId("external-exchange-form")).toBeVisible();
+    await page.getByTestId("external-cancel-exchange").click();
+    await expect(page.getByTestId("external-exchange-form")).toBeHidden();
+
+    // The row keeps its original amounts and the balances are untouched.
+    await expectStateUntouched(page);
+  });
+
+  test("edit rejected with a plain 422 shows the no-usable-rate warning; form stays open, state unchanged", async ({
+    page,
+  }) => {
+    // Same blocked-edit flow, but the server answers a GENERIC 422 without
+    // the EXCHANGE_RATE_IN_USE code — the from-currency has no usable LAK
+    // rate. The card must fall back to exchangeNoRateFrom(fromCurrency),
+    // never the generic save-failed alert.
+    const mocks = await setupMocks(page, { plain422: true });
+
+    const alerts: string[] = [];
+    page.on("dialog", (dialog) => {
+      if (dialog.type() === "alert") alerts.push(dialog.message());
+      dialog.accept();
+    });
+
+    await openDetail(page);
+    await expectStateUntouched(page);
+
+    // Pencil → the form opens pre-filled; change both amounts and save.
+    await page.getByTestId(`external-edit-exchange-${EXCHANGE_ID}`).click();
+    await expect(page.getByTestId("external-exchange-form")).toBeVisible();
+    await page.getByTestId("external-exchange-given").fill("200");
+    await page.getByTestId("external-exchange-received").fill("7400");
+    await page.getByTestId("external-save-exchange").click();
+
+    // The SPECIFIC no-usable-LAK-rate alert, naming the from-currency.
+    await expect
+      .poll(() => alerts, { timeout: 10_000 })
+      .toContain(t.external.exchangeNoRateFrom("USD"));
+    // And NOT the generic save-failed or rate-in-use alerts.
+    expect(alerts).not.toContain(t.external.exchangeSaveFail);
+    expect(alerts).not.toContain(t.external.exchangeRateInUse("THB"));
+    // The alert came from the server's 422, not client-side validation.
     expect(mocks.patchCount()).toBe(1);
 
     // The form stays open after the failed save (only success closes it).
