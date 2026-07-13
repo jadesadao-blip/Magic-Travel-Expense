@@ -52,3 +52,5 @@ playwright/.cache/
 # Replit
 .cache/
 .local/
+*.tsbuildinfo.*
+.tsbuildinfo.*
