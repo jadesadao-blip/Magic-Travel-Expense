@@ -145,16 +145,17 @@ test.describe("RefreshIndicator + useRefetchIndicator — trip detail page", () 
       // Match only GET /api/trips/:id (and its query string) — NOT
       // /api/trips/:id/timeline or /summary — so the spinner that is bound to
       // the trip query (isFetchingTrip) stays visible long enough to assert.
+      // The delay pauses BEFORE route.continue() — never route.fetch()+
+      // fulfill(), which replays the request from Playwright's request
+      // context and races Clerk's __session cookie rotation into
+      // intermittent 401s (see refresh-indicator.spec.ts).
       let delayedOnce = false;
       await page.route(/\/api\/trips\/\d+(\?.*)?$/, async (route) => {
         if (!delayedOnce && route.request().method() === "GET") {
           delayedOnce = true;
-          const response = await route.fetch();
           await new Promise((r) => setTimeout(r, 1_000));
-          await route.fulfill({ response });
-        } else {
-          await route.continue();
         }
+        await route.continue();
       });
 
       // ── Phase 3: edit the expense, which invalidates the trip query ──────────

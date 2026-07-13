@@ -107,4 +107,5 @@
 - [Mobile external-detail e2e mocks](mobile-external-detail-e2e-mocks.md) — mock `/api/me` (not /api/users/me) + include summary.currencyTotals or the screen redirects/ErrorBoundaries; copy edit-plan-cancel.spec.ts helper.
 - [Excel import left out](excel-import-decision.md) — user decided (Jul 2026) NOT to offer .xlsx expense import; do not rebuild unless asked; recover from git history if revisited.
 - [External exchange math single source](external-exchange-shared-math.md) — effective-rate/cash-balance rules live ONLY in @workspace/currency; server + both e2e mocks import it; change rules there, never inline.
+- [route.fetch() races Clerk cookie rotation](route-fetch-clerk-401.md) — delay APIs via pause+route.continue(), never fetch()+fulfill() (intermittent 401); list spinner needs keepPreviousData in useTrips.
 - [Web e2e stale external specs](web-e2e-stale-external-specs.md) — budget-total/exchange-rates/edit-plan external specs fail for PRE-EXISTING reasons (removed UI, stale mocks); verify solo against running workflows before blaming new work.

@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import type { Trip, Pagination } from "@workspace/api-client-react";
 
 export interface TripsParams {
@@ -40,5 +40,13 @@ export function useTrips(params: TripsParams = {}) {
       return res.json() as Promise<TripsListResult>;
     },
     staleTime: 30_000,
+    // Keep the previous page's data visible while a new filter/search/page
+    // query is in flight.  Without this, every queryKey change (tab click,
+    // search, pagination) unmounts the list into the skeleton state, which
+    // both flashes the UI and makes the header RefreshIndicator spinner
+    // unobservable (the heading it sits next to disappears).  With it, the
+    // old list stays rendered and isFetching=true drives the spinner — the
+    // "background refetch" behavior the refresh-indicator e2e suite asserts.
+    placeholderData: keepPreviousData,
   });
 }

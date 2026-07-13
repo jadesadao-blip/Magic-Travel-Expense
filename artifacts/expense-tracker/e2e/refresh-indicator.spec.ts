@@ -80,44 +80,65 @@ test.describe("RefreshIndicator — full browser chain (trips list page)", () =>
   });
 
   /**
-   * Initial load scenario.
+   * Search-triggered refetch scenario.
    *
-   * We intercept GET /api/trips* with a 1-second artificial delay so the
-   * in-flight state (spinner visible) and the settled state (spinner gone,
-   * timestamp visible) can both be asserted within a single test.
+   * Note on the original "initial load" design: during the very first load the
+   * page renders a skeleton (no h1), and by the time the heading appears the
+   * query has already settled — so a spinner next to the heading is
+   * fundamentally unobservable on initial load.  Instead we let the first load
+   * settle, then trigger a refetch by typing into the search box: thanks to
+   * placeholderData:keepPreviousData in useTrips the old list (and heading)
+   * stay visible while the new query is in flight, which is exactly when the
+   * spinner must show.
+   *
+   * Interception note: the delay is applied by pausing BEFORE route.continue()
+   * — never route.fetch()+fulfill().  route.fetch() replays the request from
+   * Playwright's request context, which races Clerk's __session cookie
+   * rotation and intermittently gets a 401 that the page then renders as a
+   * load-failure state.  Delaying continue() keeps the browser's own
+   * authenticated request intact.
    */
-  // Pre-existing failure: the "ການເດີນທາງ" h1 heading is not found within 10 s
-  // when the trips API is intercepted with a 1-second artificial delay —
-  // timing between the route intercept and the React render is too tight.
-  // Skip until the refresh-indicator implementation is made more test-stable.
-  test.skip("spinner appears while trips API is in-flight and disappears once data arrives", async ({
+  test("spinner appears while trips API is in-flight and disappears once data arrives", async ({
     page,
   }) => {
-    // Intercept the trips list API: forward to the real server but add a
-    // 1-second pause so the spinner is visible long enough to assert.
-    await page.route("**/api/trips**", async (route) => {
-      const response = await route.fetch();
-      await new Promise((r) => setTimeout(r, 1_000));
-      await route.fulfill({ response });
-    });
-
-    // Navigate without waitUntil:"networkidle" — the delayed API would block it.
+    // ── Phase 1: initial load with no interception ────────────────────────────
     await page.goto("/trips", { waitUntil: "domcontentloaded" });
 
-    // The page heading must be present before we check for the spinner so we
-    // know the React component has mounted and the query has been issued.
     const heading = page.getByRole("heading", { name: t.tripsList.title, level: 1 });
     await expect(heading).toBeVisible({ timeout: 10_000 });
 
     // Navigate up to the flex container that wraps the h1 and RefreshIndicator.
     const headingContainer = heading.locator("xpath=..");
+    const spinner = headingContainer.locator("svg.animate-spin");
+
+    // Let the initial load fully settle so no spinner is showing before we
+    // install the delaying interceptor.
+    await expect(spinner).toBeHidden({ timeout: 10_000 });
+
+    // ── Phase 2: delay the NEXT trips request by 1 s ──────────────────────────
+    //
+    // Only the first matching request is delayed; later requests pass through
+    // untouched so the test cannot leak slowness into subsequent assertions.
+    let delayedOnce = false;
+    await page.route("**/api/trips**", async (route) => {
+      if (!delayedOnce) {
+        delayedOnce = true;
+        await new Promise((r) => setTimeout(r, 1_000));
+      }
+      await route.continue();
+    });
+
+    // ── Phase 3: type into the search box to fire a background refetch ────────
+    //
+    // The 350 ms debounce in the list page fires a fresh /api/trips?q=… query.
+    // keepPreviousData keeps the heading + old list rendered while it loads.
+    await page.getByTestId("input-trip-search").fill("zz-refresh-e2e");
 
     // ── Assert: spinner visible while the query is in-flight ─────────────────
     //
     // RefreshIndicator renders <Loader2 class="… animate-spin …"> when
     // isFetching === true.  The Loader2 SVG is a direct child of the container
     // (sibling of h1) when the hook feeds isFetching=true to the component.
-    const spinner = headingContainer.locator("svg.animate-spin");
     await expect(spinner).toBeVisible({ timeout: 5_000 });
 
     // ── Assert: spinner gone once the delayed response arrives ────────────────
@@ -152,11 +173,7 @@ test.describe("RefreshIndicator — full browser chain (trips list page)", () =>
    * the spinner clears at exactly the right time — as soon as isFetching flips
    * to false, not before and not stuck on.
    */
-  // Pre-existing failure: spinner (svg.animate-spin) is not found within 5 s
-  // after the filter-tab click triggers a background refetch — the refetch
-  // completes before the assertion window opens in CI/headless mode.
-  // Skip until the refresh-indicator timing is stabilised for headless runs.
-  test.skip("spinner appears on background refetch triggered by filter-tab click and disappears after ~2.1 s", async ({
+  test("spinner appears on background refetch triggered by filter-tab click and disappears after ~2.1 s", async ({
     page,
   }) => {
     // ── Phase 1: initial load with no artificial delay ────────────────────────
@@ -176,16 +193,17 @@ test.describe("RefreshIndicator — full browser chain (trips list page)", () =>
     //
     // Only the first matching request after this point gets the delay so that
     // any subsequent requests (e.g. auto-pagination) pass through normally.
+    //
+    // The delay pauses BEFORE route.continue() — never route.fetch()+fulfill(),
+    // which replays the request from Playwright's request context and races
+    // Clerk's __session cookie rotation into intermittent 401s.
     let interceptCount = 0;
     await page.route("**/api/trips**", async (route) => {
       interceptCount++;
       if (interceptCount === 1) {
-        const response = await route.fetch();
         await new Promise((r) => setTimeout(r, 1_000));
-        await route.fulfill({ response });
-      } else {
-        await route.continue();
       }
+      await route.continue();
     });
 
     // ── Phase 3: trigger a background refetch by clicking a status-filter tab ─
