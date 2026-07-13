@@ -54,6 +54,7 @@ const THAILAND = DESTINATION_LIST.find((d) => d.code === "TH")!;
 const VIETNAM = DESTINATION_LIST.find((d) => d.code === "VN")!;
 
 type RateRow = { currency: string; rate: number };
+type CashRow = { currency: string; amount: number };
 
 type TripState = {
   tripName: string;
@@ -62,8 +63,24 @@ type TripState = {
   endDate: string;
   baseCurrency: string;
   exchangeRates: RateRow[];
+  cashAmounts: CashRow[] | null;
   totalCash: number | null;
 };
+
+/**
+ * Mirror of the server's kip derivation: LAK is 1:1, every other currency
+ * multiplies by its configured rate. The client NEVER sends totalCash — the
+ * mock (like the real server) derives it strictly from cashAmounts.
+ */
+function deriveTotalLak(entries: CashRow[], rates: RateRow[]): number {
+  return entries.reduce((sum, e) => {
+    const rate =
+      e.currency === "LAK"
+        ? 1
+        : rates.find((r) => r.currency === e.currency)?.rate ?? 0;
+    return sum + e.amount * rate;
+  }, 0);
+}
 
 function makeTripPayload(
   state: TripState,
@@ -78,6 +95,7 @@ function makeTripPayload(
       endDate: state.endDate,
       baseCurrency: state.baseCurrency,
       exchangeRates: state.exchangeRates,
+      cashAmounts: state.cashAmounts,
       totalCash: state.totalCash,
       permission: opts.permission,
       isOwner: opts.isOwner,
@@ -135,6 +153,7 @@ test.describe("External trip: merged edit-plan dialog (web)", () => {
   ) {
     let state: TripState = { ...initialState };
     let patchCount = 0;
+    let lastCreateBody: Record<string, unknown> | null = null;
     let lastPatchBody: Record<string, unknown> | null = null;
 
     await page.route("**/api/me", (route) =>
@@ -157,14 +176,23 @@ test.describe("External trip: merged edit-plan dialog (web)", () => {
         } catch {
           // ignore parse failures
         }
+        lastCreateBody = body;
+        // Strict modern contract: the create form submits per-currency
+        // cashAmounts; the kip total is derived server-side. Deliberately NO
+        // lenient body.totalCash fallback — a client regression back to the
+        // legacy key must surface as a failing test, not be silently accepted.
+        const rates = (body.exchangeRates as RateRow[]) ?? [];
+        const cash = (body.cashAmounts as CashRow[]) ?? null;
         state = {
           tripName: (body.tripName as string) ?? "Untitled",
           destination: (body.destination as string | null) ?? null,
           startDate: (body.startDate as string) ?? "2026-08-01",
           endDate: (body.endDate as string) ?? "2026-08-05",
           baseCurrency: (body.baseCurrency as string) ?? "LAK",
-          exchangeRates: (body.exchangeRates as RateRow[]) ?? [],
-          totalCash: (body.totalCash as number | null) ?? null,
+          exchangeRates: rates,
+          cashAmounts: cash && cash.length > 0 ? cash : null,
+          totalCash:
+            cash && cash.length > 0 ? deriveTotalLak(cash, rates) : null,
         };
         route.fulfill({
           status: 201,
@@ -215,8 +243,29 @@ test.describe("External trip: merged edit-plan dialog (web)", () => {
         if (body.endDate !== undefined) state.endDate = body.endDate as string;
         if (body.exchangeRates !== undefined)
           state.exchangeRates = body.exchangeRates as RateRow[];
-        if (body.totalCash !== undefined)
-          state.totalCash = body.totalCash as number | null;
+        // Strict modern contract (mirror of the server): PATCH carries a
+        // cashAmounts breakdown, never a client-computed totalCash. Empty
+        // array clears the stored cash; a rates-only PATCH re-derives the
+        // kip total from the stored breakdown.
+        if (body.cashAmounts !== undefined) {
+          const entries = (body.cashAmounts as CashRow[]) ?? [];
+          if (entries.length === 0) {
+            state.cashAmounts = null;
+            state.totalCash = null;
+          } else {
+            state.cashAmounts = entries;
+            state.totalCash = deriveTotalLak(entries, state.exchangeRates);
+          }
+        } else if (
+          body.exchangeRates !== undefined &&
+          state.cashAmounts &&
+          state.cashAmounts.length > 0
+        ) {
+          state.totalCash = deriveTotalLak(
+            state.cashAmounts,
+            state.exchangeRates,
+          );
+        }
         route.fulfill({
           status: 200,
           contentType: "application/json",
@@ -230,6 +279,7 @@ test.describe("External trip: merged edit-plan dialog (web)", () => {
 
     return {
       patchCount: () => patchCount,
+      lastCreateBody: () => lastCreateBody,
       lastPatchBody: () => lastPatchBody,
       getState: () => state,
     };
@@ -269,6 +319,7 @@ test.describe("External trip: merged edit-plan dialog (web)", () => {
       endDate: "2026-08-05",
       baseCurrency: "LAK",
       exchangeRates: [],
+      cashAmounts: null,
       totalCash: null,
     });
 
@@ -313,6 +364,14 @@ test.describe("External trip: merged edit-plan dialog (web)", () => {
     await expect(page.getByText("1 USD = 21,000 ₭")).toBeVisible();
     await expect(page.getByTestId("text-total-cash")).toContainText("5,000,000");
 
+    // The create body follows the modern contract: per-currency cashAmounts
+    // only — the legacy client-computed totalCash key must never be sent.
+    const created = mocks.lastCreateBody()!;
+    expect(created.cashAmounts).toEqual([
+      { currency: "LAK", amount: 5_000_000 },
+    ]);
+    expect(created).not.toHaveProperty("totalCash");
+
     // ── 2. Edit → Edit plan: destination + total cash + rate ─────────────────
     await openEditPlanDialog(page);
 
@@ -350,7 +409,12 @@ test.describe("External trip: merged edit-plan dialog (web)", () => {
     expect(mocks.patchCount()).toBe(1);
     const patch = mocks.lastPatchBody()!;
     expect(patch.destination).toBe(VIETNAM.label);
-    expect(patch.totalCash).toBe(8_000_000);
+    // Cash edits travel as the per-currency breakdown; the kip total is
+    // derived server-side, so the legacy key must be absent from the PATCH.
+    expect(patch.cashAmounts).toEqual([
+      { currency: "LAK", amount: 8_000_000 },
+    ]);
+    expect(patch).not.toHaveProperty("totalCash");
     expect(patch.exchangeRates).toEqual([{ currency: "USD", rate: 22000 }]);
 
     // ── 3. Header/badges reflect the saved edit after refetch ────────────────
@@ -377,6 +441,7 @@ test.describe("External trip: merged edit-plan dialog (web)", () => {
       endDate: "2026-06-15",
       baseCurrency: "LAK",
       exchangeRates: [{ currency: "USD", rate: 21_500 }],
+      cashAmounts: [{ currency: "LAK", amount: 3_000_000 }],
       totalCash: 3_000_000,
     });
     await openDetailPage(page, "Prepop Trip");
@@ -410,6 +475,7 @@ test.describe("External trip: merged edit-plan dialog (web)", () => {
       endDate: "2026-08-15",
       baseCurrency: "LAK",
       exchangeRates: [],
+      cashAmounts: null,
       totalCash: null,
     });
     await openDetailPage(page, "Date Order Test");
@@ -442,6 +508,7 @@ test.describe("External trip: merged edit-plan dialog (web)", () => {
         endDate: "2026-09-03",
         baseCurrency: "LAK",
         exchangeRates: [],
+        cashAmounts: null,
         totalCash: null,
       },
       { isOwner: false, permission: "VIEW" },

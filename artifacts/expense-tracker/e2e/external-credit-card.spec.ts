@@ -383,8 +383,8 @@ test.describe("External trip: credit-card funding flow (web)", () => {
     expect(created.exchangeRates).toEqual([
       { currency: "USD", rate: USD_RATE },
     ]);
-    expect(created.totalCash).toBeUndefined();
-    expect(created.totalCredit).toBeUndefined();
+    expect(created).not.toHaveProperty("totalCash");
+    expect(created).not.toHaveProperty("totalCredit");
 
     // ── 2. Detail: credit-limit breakdown + derived kip total ───────────────
     await expect(

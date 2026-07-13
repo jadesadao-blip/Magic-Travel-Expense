@@ -144,7 +144,7 @@ describe("ExternalTripNew — budget currency selector", () => {
     await vi.waitFor(() => expect(mutateAsyncSpy).toHaveBeenCalledTimes(1));
     const body = mutateAsyncSpy.mock.calls[0][0].data;
     expect(body.cashAmounts).toEqual([{ currency: "LAK", amount: 500000 }]);
-    expect(body.totalCash).toBeUndefined();
+    expect(body).not.toHaveProperty("totalCash");
     expect(body.activities).toBeUndefined();
     expect(body.exchangeRates).toBeUndefined();
   });
@@ -161,7 +161,7 @@ describe("ExternalTripNew — budget currency selector", () => {
     await vi.waitFor(() => expect(mutateAsyncSpy).toHaveBeenCalledTimes(1));
     const body = mutateAsyncSpy.mock.calls[0][0].data;
     expect(body.cashAmounts).toEqual([{ currency: "USD", amount: 100 }]);
-    expect(body.totalCash).toBeUndefined();
+    expect(body).not.toHaveProperty("totalCash");
     expect(body.baseCurrency).toBe("USD");
     expect(body.exchangeRates).toEqual([{ currency: "USD", rate: 20000 }]);
   });

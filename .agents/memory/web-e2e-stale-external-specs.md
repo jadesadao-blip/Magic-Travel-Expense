@@ -18,10 +18,9 @@ regressions:
   `summary.currencyTotals`, so the detail page ErrorBoundaries with
   "Cannot read properties of undefined (reading 'filter')" (same class as the
   mobile-external-detail-e2e-mocks memory).
-- `external-edit-plan.spec.ts` (the create-then-edit test) — the stateful mock's
-  POST handler only reads `body.totalCash`, but the form now submits a
-  `cashAmounts` breakdown, so mocked `totalCash` stays null and
-  `text-total-cash` never renders.
+- `external-edit-plan.spec.ts` — FIXED (mid-Jul 2026): its mocks now derive
+  strictly from `cashAmounts` (no lenient `totalCash` fallback) and all 4
+  tests pass solo; a failure here is a real regression.
 
 **Why:** these specs were verified stale by isolated runs + testid greps after
 a full e2e validation run showed 66 failures; the other ~60 were a cascade

@@ -432,7 +432,7 @@ test.describe("External trip: multi-currency cash flow (web)", () => {
       { currency: "USD", rate: USD_RATE },
       { currency: "THB", rate: THB_RATE },
     ]);
-    expect(created.totalCash).toBeUndefined();
+    expect(created).not.toHaveProperty("totalCash");
 
     // ── 2. Detail: breakdown chips + derived kip total ───────────────────────
     await expect(
@@ -625,7 +625,7 @@ test.describe("External trip: multi-currency cash flow (web)", () => {
     const patch = mocks.lastPatchBody()!;
     expect(patch.cashAmounts).toEqual([]);
     expect(patch.exchangeRates).toBeUndefined();
-    expect(patch.totalCash).toBeUndefined();
+    expect(patch).not.toHaveProperty("totalCash");
     expect(patch.tripName).toBeUndefined();
 
     // Mock state mirrors the server contract: both stored fields are nulled.
