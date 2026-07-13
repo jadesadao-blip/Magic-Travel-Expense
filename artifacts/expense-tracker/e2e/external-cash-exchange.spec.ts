@@ -117,6 +117,8 @@ interface MockState {
   nextId: number;
   /** Body of the most recent POST /expenses, for payload assertions. */
   lastExpenseBody: Record<string, unknown> | null;
+  /** Number of DELETE /exchanges/:id requests that reached the mock. */
+  deleteCount: number;
   /**
    * When set, PATCH/DELETE on an exchange answer the server's "rate in use"
    * guard: 422 { code: EXCHANGE_RATE_IN_USE, currencies } and the state is
@@ -201,6 +203,7 @@ async function setupMocks(
     expenses: [],
     nextId: 501,
     lastExpenseBody: null,
+    deleteCount: 0,
     rateInUseCurrencies: null,
   };
   seed?.(state);
@@ -322,6 +325,7 @@ async function setupMocks(
       return;
     }
     if (method === "DELETE") {
+      state.deleteCount++;
       state.exchanges = state.exchanges.filter((e) => e.id !== id);
       route.fulfill({
         status: 200,
@@ -592,6 +596,61 @@ test.describe("External trip: cash exchange flow (web)", () => {
     await page.getByTestId("select-external-currency").click();
     await expect(page.getByRole("option", { name: /USD/ })).toBeVisible();
     await expect(page.getByRole("option", { name: /THB/ })).not.toBeVisible();
+  });
+
+  test("cancelling the delete confirmation never removes the exchange", async ({
+    page,
+  }) => {
+    // Seeded: 100 USD → 3,500 THB. Dismissing the window.confirm dialog must
+    // be a complete no-op: no DELETE request may reach the API, and the row,
+    // its derived rate, and the cash balances must all stay unchanged. This
+    // guards the exchange card's confirm wiring — if it ever ran the delete
+    // regardless of the user's choice, "Cancel" would silently destroy the
+    // exchange.
+    const state = await setupMocks(
+      page,
+      [{ currency: "USD", rate: 20_000 }],
+      seedExchange,
+    );
+    await openDetailPage(page);
+
+    const row = page.getByTestId("row-exchange-501");
+    await expect(row).toBeVisible();
+    await expect(page.getByTestId("balance-USD")).toContainText("900");
+    await expect(page.getByTestId("balance-THB")).toContainText("3,500");
+
+    // Trash → window.confirm appears → DISMISS it (the "Cancel" path).
+    let dialogSeen = false;
+    page.once("dialog", (dialog) => {
+      dialogSeen = true;
+      expect(dialog.type()).toBe("confirm");
+      expect(dialog.message()).toBe(t.external.exchangeDeleteConfirm);
+      dialog.dismiss();
+    });
+    await page.getByTestId("button-delete-exchange-501").click();
+
+    // The confirm really was shown (the click didn't delete without asking).
+    await expect.poll(() => dialogSeen, { timeout: 10_000 }).toBe(true);
+
+    // No DELETE request may ever fire. A wrongly-invoked delete would send
+    // it immediately after the dialog resolves, so give it a moment to
+    // (not) arrive before asserting the counter stayed at zero.
+    await page.waitForTimeout(1_500);
+    expect(state.deleteCount).toBe(0);
+    expect(state.exchanges).toHaveLength(1);
+
+    // Row, derived rate, and balances are all untouched.
+    await expect(row).toBeVisible();
+    await expect(row).toContainText("100 USD");
+    await expect(row).toContainText("3,500 THB");
+    await expect(page.getByTestId("exchange-rate-501")).toHaveText(
+      t.external.exchangeDerivedRate("USD", "THB", "35"),
+    );
+    await expect(page.getByTestId("balance-USD")).toContainText("900");
+    await expect(page.getByTestId("balance-THB")).toContainText("3,500");
+    await expect(
+      page.getByText(t.external.exchangeNoExchanges),
+    ).not.toBeVisible();
   });
 
   test("blocked delete (rate in use) shows the stranded-currency warning and changes nothing", async ({
