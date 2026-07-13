@@ -108,5 +108,5 @@
 - [Excel import left out](excel-import-decision.md) — user decided (Jul 2026) NOT to offer .xlsx expense import; do not rebuild unless asked; recover from git history if revisited.
 - [External exchange math single source](external-exchange-shared-math.md) — effective-rate/cash-balance rules live ONLY in @workspace/currency; server + both e2e mocks import it; change rules there, never inline.
 - [route.fetch() races Clerk cookie rotation](route-fetch-clerk-401.md) — delay APIs via pause+route.continue(), never fetch()+fulfill() (intermittent 401); list spinner needs keepPreviousData in useTrips.
-- [Web e2e stale external specs](web-e2e-stale-external-specs.md) — budget-total & exchange-rates specs DELETED (removed UI); edit-plan create-then-edit still stale (mock shape, not selector drift).
+- [Web e2e stale external specs](web-e2e-stale-external-specs.md) — RESOLVED: budget-total DELETED (removed UI), exchange-rates rewritten, edit-plan fixed; all pass solo — failures there are real regressions.
 - [Mobile e2e testid drift guard](mobile-e2e-testid-drift-guard.md) — BOTH artifacts' `pnpm check` now lint spec testIds vs app source (mobile spans mobile+web src; web indexes testId= prop too); allow-list dynamic ids.
