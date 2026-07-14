@@ -34,6 +34,21 @@ export const DEPARTMENTS: ReadonlyArray<{ value: string; label: string }> = [
   { value: "Digital studio", label: "Digital studio" },
 ];
 
+/**
+ * True when a department value is acceptable to persist: empty/null (no
+ * department), one of the canonical DEPARTMENTS values, or the EXTERNAL_DEPT
+ * marker. Servers should reject (422) anything else so free-text clients can
+ * never write a department name that doesn't exist in the shared list.
+ */
+export function isAllowedDepartment(
+  department: string | null | undefined,
+): boolean {
+  const trimmed = (department ?? "").trim();
+  if (trimmed === "") return true;
+  if (trimmed === EXTERNAL_DEPT) return true;
+  return DEPARTMENTS.some((d) => d.value === trimmed);
+}
+
 /** True when a department value marks the account as external. */
 export function isExternalDepartment(
   department: string | null | undefined,

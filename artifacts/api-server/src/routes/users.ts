@@ -27,6 +27,7 @@ import {
 } from "../lib/messages";
 import { msg } from "../lib/locale";
 import { isExternalUser } from "../constants/external";
+import { isAllowedDepartment } from "@workspace/external";
 import { ObjectStorageService, ObjectNotFoundError, parseUploadOwnerId } from "../lib/objectStorage";
 
 function requireAdmin(req: Request, res: Response, next: NextFunction): void {
@@ -95,6 +96,11 @@ router.patch("/me", requireAuth, async (req: Request, res: Response): Promise<vo
 
   const { role: _ignoredRole, avatarUrl, ...rest } = parsed.data;
 
+  if (rest.department !== undefined && !isAllowedDepartment(rest.department)) {
+    res.status(422).json({ error: "department must be one of the known departments" });
+    return;
+  }
+
   // If a new avatarUrl/objectPath is provided, validate the uploader owns it.
   // Reject both non-upload paths (uploadOwnerId === null) and paths owned by another user.
   let resolvedAvatarUrl: string | undefined = undefined;
@@ -108,6 +114,11 @@ router.patch("/me", requireAuth, async (req: Request, res: Response): Promise<vo
   }
 
   const updateData: Partial<typeof usersTable.$inferInsert> = { ...rest };
+  // Normalize department before persisting so stored values always match the
+  // canonical DEPARTMENTS entries exactly (trimmed; empty clears to null).
+  if (rest.department !== undefined) {
+    updateData.department = rest.department.trim() || null;
+  }
   if (resolvedAvatarUrl !== undefined) {
     updateData.avatarUrl = resolvedAvatarUrl;
   }
@@ -359,6 +370,16 @@ router.post("/admin/users/create", requireAuth, requireAdmin, async (req: Reques
   if (levelId !== null && (!Number.isInteger(levelId) || levelId <= 0)) {
     res.status(400).json({ error: "employeeLevelId must be a positive integer or null" });
     return;
+  }
+  if (department !== undefined && department !== null) {
+    if (typeof department !== "string") {
+      res.status(400).json({ error: "department must be a string or null" });
+      return;
+    }
+    if (!isAllowedDepartment(department)) {
+      res.status(422).json({ error: "department must be one of the known departments" });
+      return;
+    }
   }
   const normalizedEmail = email.trim().toLowerCase();
 
@@ -909,6 +930,10 @@ router.patch(
     if (body.department !== undefined) {
       if (body.department !== null && typeof body.department !== "string") {
         res.status(400).json({ error: "department must be a string or null" });
+        return;
+      }
+      if (typeof body.department === "string" && !isAllowedDepartment(body.department)) {
+        res.status(422).json({ error: "department must be one of the known departments" });
         return;
       }
       updateData.department = body.department === null ? null : (body.department as string).trim() || null;

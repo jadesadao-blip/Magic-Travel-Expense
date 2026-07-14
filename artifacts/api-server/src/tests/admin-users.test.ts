@@ -715,6 +715,68 @@ describe("PATCH /api/admin/users/:userId/role", () => {
   });
 
   // -------------------------------------------------------------------------
+  // Department validation (PATCH /api/admin/users/:userId — SUPER_ADMIN full edit)
+  // -------------------------------------------------------------------------
+
+  it("full-edit: returns 422 when department is not in the shared DEPARTMENTS list", async () => {
+    state.requestingUser = { ...state.requestingUser, role: "SUPER_ADMIN" };
+
+    const res = await request(app)
+      .patch("/api/admin/users/5")
+      .send({ department: "Nonexistent Department" });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toMatch(/department/i);
+    expect(state.updatedRoleValue).toBeNull();
+  });
+
+  it("full-edit: allows null department (clears department)", async () => {
+    state.requestingUser = { ...state.requestingUser, role: "SUPER_ADMIN" };
+    state.adminCheckRows = [makeUserRow({ id: 5, role: "EMPLOYEE" })];
+    state.userListRows = [makeUserRow({ id: 5, department: null })];
+
+    const res = await request(app)
+      .patch("/api/admin/users/5")
+      .send({ department: null });
+
+    expect(res.status).toBe(200);
+    expect(state.updatedRoleValue).toEqual({ department: null });
+  });
+
+  it("full-edit: allows a department from the shared DEPARTMENTS list", async () => {
+    state.requestingUser = { ...state.requestingUser, role: "SUPER_ADMIN" };
+    state.adminCheckRows = [makeUserRow({ id: 5, role: "EMPLOYEE" })];
+    state.userListRows = [makeUserRow({ id: 5, department: "Finance" })];
+
+    const res = await request(app)
+      .patch("/api/admin/users/5")
+      .send({ department: "Finance" });
+
+    expect(res.status).toBe(200);
+    expect(state.updatedRoleValue).toEqual({ department: "Finance" });
+  });
+
+  // -------------------------------------------------------------------------
+  // Department validation (POST /api/admin/users/create)
+  // -------------------------------------------------------------------------
+
+  it("create: returns 422 when department is not in the shared DEPARTMENTS list", async () => {
+    const res = await request(app)
+      .post("/api/admin/users/create")
+      .send({
+        email: "new.user@company.com",
+        password: "s3curePassw0rd!",
+        firstName: "New",
+        lastName: "User",
+        role: "EMPLOYEE",
+        department: "Nonexistent Department",
+      });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toMatch(/department/i);
+  });
+
+  // -------------------------------------------------------------------------
   // Last-admin guard
   // -------------------------------------------------------------------------
 

@@ -386,6 +386,58 @@ describe("PATCH /api/me", () => {
     expect(res.body.id).toBe(1);
   });
 
+  it("returns 422 when department is not in the shared DEPARTMENTS list", async () => {
+    const res = await request(app)
+      .patch("/api/me")
+      .send({ department: "Made Up Department" });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toMatch(/department/i);
+    expect(state.capturedUpdateValues).toBeNull();
+  });
+
+  it("returns 200 when department is a known department from the shared list", async () => {
+    state.updatedUserRow = makeUserRow({ department: "Finance" });
+
+    const res = await request(app)
+      .patch("/api/me")
+      .send({ department: "Finance" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.department).toBe("Finance");
+  });
+
+  it("returns 200 when department is the EXTERNAL_DEPT marker", async () => {
+    state.updatedUserRow = makeUserRow({ department: "ບຸກຄົນພາຍນອກ" });
+
+    const res = await request(app)
+      .patch("/api/me")
+      .send({ department: "ບຸກຄົນພາຍນອກ" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.department).toBe("ບຸກຄົນພາຍນອກ");
+  });
+
+  it("returns 200 when department is an empty string (clears department)", async () => {
+    state.updatedUserRow = makeUserRow({ department: null });
+
+    const res = await request(app).patch("/api/me").send({ department: "" });
+
+    expect(res.status).toBe(200);
+    expect(state.capturedUpdateValues).toMatchObject({ department: null });
+  });
+
+  it("persists the canonical trimmed value when department has surrounding whitespace", async () => {
+    state.updatedUserRow = makeUserRow({ department: "Finance" });
+
+    const res = await request(app)
+      .patch("/api/me")
+      .send({ department: "  Finance  " });
+
+    expect(res.status).toBe(200);
+    expect(state.capturedUpdateValues).toMatchObject({ department: "Finance" });
+  });
+
   it("returns 200 when updating a non-avatar field", async () => {
     state.updatedUserRow = makeUserRow({ phone: "+8562099887766" });
 
@@ -475,7 +527,7 @@ describe("PATCH /api/me", () => {
       nickName: "Noy",
       gender: "FEMALE",
       phone: "+8562055443322",
-      department: "Operations",
+      department: "Accounting",
     });
 
     // Mirrors the exact payload the mobile settings screen sends to updateUser.
@@ -486,7 +538,7 @@ describe("PATCH /api/me", () => {
       nickName: "Noy",
       fullName: "Som Phong",
       phone: "+8562055443322",
-      department: "Operations",
+      department: "Accounting",
     });
 
     expect(res.status).toBe(200);
@@ -503,12 +555,12 @@ describe("PATCH /api/me", () => {
     expect(state.capturedUpdateValues).toMatchObject({
       fullName: "Som Phong",
       phone: "+8562055443322",
-      department: "Operations",
+      department: "Accounting",
     });
 
     expect(res.body.fullName).toBe("Som Phong");
     expect(res.body.phone).toBe("+8562055443322");
-    expect(res.body.department).toBe("Operations");
+    expect(res.body.department).toBe("Accounting");
     expect(res.body.gender).toBe("FEMALE");
   });
 
