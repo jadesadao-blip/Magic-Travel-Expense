@@ -370,7 +370,6 @@ function DashboardHeader({
   onFilterChange,
   onNotifications,
   onApprovals,
-  onProfile,
   onNewTrip,
 }: {
   currentUser?: CurrentUser;
@@ -382,7 +381,6 @@ function DashboardHeader({
   onFilterChange: (f: TripStatus) => void;
   onNotifications: () => void;
   onApprovals: () => void;
-  onProfile: () => void;
   onNewTrip: () => void;
 }) {
   const colors = useColors();
@@ -408,7 +406,6 @@ function DashboardHeader({
     ...(showApprovals
       ? [{ key: "approvals", icon: "check-square" as const, label: home.quickApprovals, onPress: onApprovals, badge: pendingTotal }]
       : []),
-    { key: "profile", icon: "user" as const, label: home.quickProfile, onPress: onProfile },
   ];
 
   return (
@@ -740,7 +737,6 @@ export default function TripsScreen() {
       onFilterChange={setFilter}
       onNotifications={() => setNotificationsVisible(true)}
       onApprovals={() => router.push("/(home)/(tabs)/waiting" as never)}
-      onProfile={() => router.push("/(home)/(tabs)/settings" as never)}
       onNewTrip={() => router.push("/(home)/trip/new")}
     />
   );

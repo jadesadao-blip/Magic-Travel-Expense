@@ -76,6 +76,9 @@ function TopNavLayout({ children }: AppLayoutProps) {
       : []),
   ];
 
+  const bottomBarItems = navItems.slice(0, 5);
+  const settingsInBottomBar = bottomBarItems.some((i) => i.href === "/settings");
+
   return (
     <div className="relative min-h-[100dvh] flex flex-col">
       {/* Top Header - Desktop only */}
@@ -113,23 +116,25 @@ function TopNavLayout({ children }: AppLayoutProps) {
         </div>
       </header>
 
-      {/* Mobile top bar - language toggle + settings/logout reachable without
-          leaving the page. Settings lives here so every role (incl. FINANCE,
-          whose 6 nav items overflow the 5-slot bottom bar) can always reach the
-          logout action on the settings page. */}
+      {/* Mobile top bar — language toggle only. The bottom "Settings" tab is
+          the single entry point to Settings; a top gear is rendered ONLY for
+          roles whose nav items overflow the 5-slot bottom bar (e.g. FINANCE),
+          where Settings would otherwise be unreachable on mobile. */}
       <div className="relative z-10 md:hidden flex items-center justify-end gap-1 h-12 px-4 border-b bg-card">
         <LanguageToggle />
-        <Link href="/settings">
-          <span
-            data-testid="nav-mobile-top-settings"
-            aria-label={t.nav.settings}
-            className={`flex items-center justify-center p-2 rounded-full transition-colors ${
-              location.startsWith("/settings") ? "bg-primary/10 text-primary" : "text-muted-foreground"
-            }`}
-          >
-            <SettingsIcon className="h-5 w-5" />
-          </span>
-        </Link>
+        {!settingsInBottomBar && (
+          <Link href="/settings">
+            <span
+              data-testid="nav-mobile-top-settings"
+              aria-label={t.nav.settings}
+              className={`flex items-center justify-center p-2 rounded-full transition-colors ${
+                location.startsWith("/settings") ? "bg-primary/10 text-primary" : "text-muted-foreground"
+              }`}
+            >
+              <SettingsIcon className="h-5 w-5" />
+            </span>
+          </Link>
+        )}
       </div>
 
       {/* Main Content */}
@@ -141,7 +146,7 @@ function TopNavLayout({ children }: AppLayoutProps) {
 
       {/* Bottom Tab Bar - Mobile only (cap to 5 items so labels fit at 390px) */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 h-16 bg-card border-t flex justify-around items-center px-4 pb-safe shadow-[0_-4px_12px_rgba(0,0,0,0.02)] z-50">
-        {navItems.slice(0, 5).map((item) => {
+        {bottomBarItems.map((item) => {
           const isActive = location === item.href || (item.href !== "/dashboard" && location.startsWith(item.href));
           return (
             <Link key={item.href} href={item.href}>

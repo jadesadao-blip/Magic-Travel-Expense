@@ -55,7 +55,6 @@ export const homeLo = {
   quickNewTrip: "ສ້າງໃໝ່",
   quickApprovals: "ອະນຸມັດ",
   quickReports: "ລາຍງານ",
-  quickProfile: "ໂປຣໄຟລ໌",
   recentTripsTitle: "ການເດີນທາງລ່າສຸດ",
   roleLabels: {
     EMPLOYEE: "ພະນັກງານ",
@@ -131,7 +130,6 @@ export const homeEn: HomeStrings = {
   quickNewTrip: "New",
   quickApprovals: "Approvals",
   quickReports: "Reports",
-  quickProfile: "Profile",
   recentTripsTitle: "Recent trips",
   roleLabels: {
     EMPLOYEE: "Employee",
