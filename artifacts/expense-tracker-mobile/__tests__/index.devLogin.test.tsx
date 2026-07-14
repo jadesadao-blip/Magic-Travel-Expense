@@ -30,7 +30,16 @@ const mockClient = { signIn: { create: mockSignInCreate } };
 
 // ── module mocks (must come before any component import) ─────────────────────
 
+jest.mock("expo-web-browser", () => ({
+  maybeCompleteAuthSession: jest.fn(),
+}));
+
+jest.mock("expo-auth-session", () => ({
+  makeRedirectUri: jest.fn(() => "exp://redirect"),
+}));
+
 jest.mock("@clerk/expo", () => ({
+  useSSO: () => ({ startSSOFlow: jest.fn() }),
   useAuth: () => ({ isSignedIn: false, isLoaded: true }),
   useClerk: () => ({ client: mockClient, setActive: mockSetActive }),
   // index.tsx calls useSignIn() at render time for the in-app password

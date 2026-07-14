@@ -232,7 +232,7 @@ export default function ExternalTripsList() {
           </Pressable>
         </View>
       ) : (
-        <FlatList
+        <FlatList showsVerticalScrollIndicator={false}
           data={trips}
           keyExtractor={(item) => String(item.id)}
           contentContainerStyle={{ padding: 20, gap: 12, paddingBottom: bottomPad + 100 }}

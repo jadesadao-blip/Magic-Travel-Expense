@@ -70,11 +70,14 @@ export default function UserAvatar({
 
   if (uri) {
     return (
-      <Image
-        source={{ uri }}
-        style={[dim, { backgroundColor: colors.muted }]}
-        accessibilityLabel={name}
-      />
+      <View style={[dim, styles.clip, { backgroundColor: colors.muted }]}>
+        <Image
+          source={{ uri }}
+          style={{ width: size, height: size }}
+          resizeMode="cover"
+          accessibilityLabel={name}
+        />
+      </View>
     );
   }
 
@@ -86,7 +89,11 @@ export default function UserAvatar({
         { backgroundColor: colors.muted, borderColor: colors.border },
       ]}
     >
-      <Text style={[styles.initials, { color: colors.foreground, fontSize: size * 0.4 }]}>
+      <Text
+        style={[styles.initials, { color: colors.foreground, fontSize: size * 0.4 }]}
+        numberOfLines={1}
+        allowFontScaling={false}
+      >
         {initials(name)}
       </Text>
     </View>
@@ -94,10 +101,14 @@ export default function UserAvatar({
 }
 
 const styles = StyleSheet.create({
+  clip: {
+    overflow: "hidden",
+  },
   fallback: {
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
+    overflow: "hidden",
   },
   initials: {
     fontFamily: "NotoSansLao_700Bold",

@@ -100,7 +100,7 @@ function CategoryChipsSkeleton() {
   return (
     <View style={{ paddingHorizontal: 16, marginBottom: 16 }}>
       {b({ height: 14, width: 80, marginBottom: 12 })}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+      <ScrollView showsVerticalScrollIndicator={false} horizontal showsHorizontalScrollIndicator={false}>
         <View style={{ flexDirection: "row", gap: 8 }}>
           {[130, 130, 130].map((w, i) => (
             <View
@@ -185,7 +185,7 @@ export function TripDetailSkeleton() {
   const colors = useColors();
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScrollView
+      <ScrollView showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 120 }}
         scrollEnabled={false}
       >

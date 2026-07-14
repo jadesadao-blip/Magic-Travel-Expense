@@ -104,6 +104,21 @@ const SHARED_LEAF_ALLOWLIST: readonly LeafAllowlistEntry[] = [
       "The English locale name — always rendered as 'English' regardless of the active language.",
   },
   {
+    path: "landing.continueWithApple",
+    reason:
+      "'Continue with Apple' — Apple's brand-mandated sign-in button copy; kept in English in both locales per Apple's Sign in with Apple guidelines.",
+  },
+  {
+    path: "landing.continueWithGoogle",
+    reason:
+      "'Continue with Google' — Google's brand-mandated sign-in button copy; kept in English in both locales per Google's sign-in branding guidelines.",
+  },
+  {
+    path: "landing.phonePlaceholder",
+    reason:
+      "'+856 20 …' — Lao phone-number format example; digits and country code are universal, not localised.",
+  },
+  {
     path: "summary.brandBadge",
     reason: "Brand abbreviation — not localised.",
   },

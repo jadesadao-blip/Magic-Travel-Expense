@@ -1,7 +1,6 @@
 import { useAuth } from "@clerk/expo";
-import { setAuthTokenGetter, useGetCurrentUser } from "@workspace/api-client-react";
+import { useGetCurrentUser } from "@workspace/api-client-react";
 import { type Href, Redirect, Stack, useSegments } from "expo-router";
-import { useEffect } from "react";
 import { ActivityIndicator, View } from "react-native";
 import OnboardingGate, { needsOnboarding } from "@/components/OnboardingGate";
 import PendingApprovalGate from "@/components/PendingApprovalGate";
@@ -9,15 +8,13 @@ import { useColors } from "@/hooks/useColors";
 import { useI18n } from "@/i18n";
 
 export default function HomeLayout() {
-  const { isSignedIn, isLoaded, getToken } = useAuth();
+  const { isSignedIn, isLoaded } = useAuth();
   const colors = useColors();
   const segments = useSegments();
   const nav = useI18n().t.nav;
 
-  useEffect(() => {
-    setAuthTokenGetter(() => getToken());
-  }, [getToken]);
-
+  // Note: the API bearer-token getter is wired in app/_layout.tsx
+  // (AuthTokenBridge) synchronously, before any query can fire.
   const { data: currentUser, isLoading: userLoading } = useGetCurrentUser();
 
   if (!isLoaded) return null;

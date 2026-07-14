@@ -908,7 +908,7 @@ export default function ExternalTripDetail() {
 
   return (
     <View style={s.container}>
-      <ScrollView
+      <ScrollView showsVerticalScrollIndicator={false}
         contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: insets.bottom + 100 }}
       >
         <View style={s.titleRow}>
@@ -1442,7 +1442,7 @@ export default function ExternalTripDetail() {
               </Pressable>
             </View>
 
-            <ScrollView
+            <ScrollView showsVerticalScrollIndicator={false}
               style={{ maxHeight: 460 }}
               keyboardShouldPersistTaps="handled"
             >
@@ -1818,7 +1818,7 @@ export default function ExternalTripDetail() {
                 <Feather name="x" size={20} color={colors.mutedForeground} />
               </Pressable>
             </View>
-            <ScrollView style={{ maxHeight: 320 }}>
+            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 320 }}>
               {draftRates
                 .filter((r) => r.currency !== remapFromCurrency)
                 .map((r) => (
@@ -1928,7 +1928,7 @@ export default function ExternalTripDetail() {
                 <Feather name="x" size={20} color={colors.mutedForeground} />
               </Pressable>
             </View>
-            <FlatList
+            <FlatList showsVerticalScrollIndicator={false}
               data={DESTINATION_LIST}
               keyExtractor={(item) => item.code}
               style={s.pickerList}
@@ -2033,7 +2033,7 @@ export default function ExternalTripDetail() {
                 <Feather name="x" size={20} color={colors.mutedForeground} />
               </Pressable>
             </View>
-            <FlatList
+            <FlatList showsVerticalScrollIndicator={false}
               data={LAO_PROVINCES}
               keyExtractor={(item) => item}
               style={s.pickerList}

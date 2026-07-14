@@ -542,7 +542,7 @@ export function ExternalExpenseSheet({
             </Pressable>
           </View>
 
-          <ScrollView
+          <ScrollView showsVerticalScrollIndicator={false}
             contentContainerStyle={[s.scroll, { paddingBottom: bottomPad }]}
             keyboardShouldPersistTaps="handled"
           >

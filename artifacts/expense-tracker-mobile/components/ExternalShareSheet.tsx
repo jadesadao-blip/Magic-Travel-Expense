@@ -212,7 +212,7 @@ export function ExternalShareSheet({ visible, tripId, onClose }: Props) {
             />
           </View>
 
-          <ScrollView
+          <ScrollView showsVerticalScrollIndicator={false}
             style={{ maxHeight: 420 }}
             keyboardShouldPersistTaps="handled"
           >

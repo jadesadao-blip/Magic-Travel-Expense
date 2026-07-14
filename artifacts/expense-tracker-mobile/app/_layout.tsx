@@ -11,9 +11,10 @@ import {
   NotoSansLao_700Bold,
   useFonts,
 } from "@expo-google-fonts/noto-sans-lao";
-import { ClerkLoaded, ClerkProvider } from "@clerk/expo";
+import { ClerkLoaded, ClerkProvider, useAuth } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
-import { setBaseUrl } from "@workspace/api-client-react";
+import { Feather } from "@expo/vector-icons";
+import { setAuthTokenGetter, setBaseUrl } from "@workspace/api-client-react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ActionSheetProvider } from "@expo/react-native-action-sheet";
 import { Stack } from "expo-router";
@@ -68,6 +69,20 @@ if (process.env.EXPO_PUBLIC_DOMAIN) {
   setBaseUrl(`https://${process.env.EXPO_PUBLIC_DOMAIN}`);
 }
 
+/**
+ * Wires the Clerk bearer token into the API client synchronously during
+ * render, BEFORE any child screen's react-query hooks mount and fire their
+ * first fetch. Previously this was done in a useEffect inside (home)/_layout,
+ * which runs AFTER the first queries — on native (no session cookies, unlike
+ * web) those first requests went out without an Authorization header, got
+ * 401s, and screens showed "failed to load".
+ */
+function AuthTokenBridge({ children }: { children: React.ReactNode }) {
+  const { getToken } = useAuth();
+  setAuthTokenGetter(() => getToken());
+  return <>{children}</>;
+}
+
 function RootLayoutNav() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
@@ -87,6 +102,11 @@ export default function RootLayout() {
     NotoSansLao_500Medium,
     NotoSansLao_600SemiBold,
     NotoSansLao_700Bold,
+    // Preload the Feather icon font explicitly. On native, @expo/vector-icons
+    // lazy-loads it on first render — if that async load stalls (slow tunnel
+    // to the dev server), icons render as blank boxes. Bundling it into the
+    // splash-gated font load guarantees icons are ready before any screen.
+    ...Feather.font,
   });
 
   const [splashDone, setSplashDone] = useState(hasPlayedSplash);
@@ -142,7 +162,9 @@ export default function RootLayout() {
 
   return (
     <ClerkProvider publishableKey={publishableKey ?? ""} tokenCache={tokenCache}>
-      {Platform.OS === "web" ? appContent : <ClerkLoaded>{appContent}</ClerkLoaded>}
+      <AuthTokenBridge>
+        {Platform.OS === "web" ? appContent : <ClerkLoaded>{appContent}</ClerkLoaded>}
+      </AuthTokenBridge>
     </ClerkProvider>
   );
 }

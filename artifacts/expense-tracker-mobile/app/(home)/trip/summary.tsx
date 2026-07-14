@@ -350,7 +350,7 @@ export default function TripSummaryScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-    <ScrollView
+    <ScrollView showsVerticalScrollIndicator={false}
       style={{ flex: 1, minWidth: 0 }}
       contentContainerStyle={{
         paddingHorizontal: 16,

@@ -373,7 +373,7 @@ export default function ExternalTripNew() {
       style={{ flex: 1, backgroundColor: colors.background }}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <ScrollView
+      <ScrollView showsVerticalScrollIndicator={false}
         contentContainerStyle={[s.scroll, { paddingBottom: bottomPad + 32 }]}
         keyboardShouldPersistTaps="handled"
       >
@@ -722,7 +722,7 @@ export default function ExternalTripNew() {
           <View style={[s.modalSheet, { paddingBottom: insets.bottom + 16 }]}>
             <View style={s.modalHandle} />
             <Text style={s.modalTitle}>{t.destinationLabel}</Text>
-            <FlatList
+            <FlatList showsVerticalScrollIndicator={false}
               data={DESTINATION_LIST}
               keyExtractor={(item) => item.code}
               style={s.pickerList}
@@ -797,7 +797,7 @@ export default function ExternalTripNew() {
           <View style={[s.modalSheet, { paddingBottom: insets.bottom + 16 }]}>
             <View style={s.modalHandle} />
             <Text style={s.modalTitle}>{t.selectProvince}</Text>
-            <FlatList
+            <FlatList showsVerticalScrollIndicator={false}
               data={LAO_PROVINCES}
               keyExtractor={(item) => item}
               style={s.pickerList}
@@ -845,7 +845,7 @@ export default function ExternalTripNew() {
           <View style={[s.modalSheet, { paddingBottom: insets.bottom + 16 }]}>
             <View style={s.modalHandle} />
             <Text style={s.modalTitle}>{t.additionalCurrenciesLabel}</Text>
-            <FlatList
+            <FlatList showsVerticalScrollIndicator={false}
               data={extraPickerIndex !== null ? extraChoicesFor(extraPickerIndex) : []}
               keyExtractor={(item) => item}
               style={s.pickerList}

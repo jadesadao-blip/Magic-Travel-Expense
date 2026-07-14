@@ -1,5 +1,7 @@
-import { useAuth, useClerk, useSignIn, useSignUp } from "@clerk/expo";
+import { useAuth, useClerk, useSignIn, useSignUp, useSSO } from "@clerk/expo";
 import { Redirect, useRouter, type Href } from "expo-router";
+import * as AuthSession from "expo-auth-session";
+import * as WebBrowser from "expo-web-browser";
 
 import {
   ActivityIndicator,
@@ -24,6 +26,9 @@ import appIcon from "../assets/appIcon";
 import { useI18n } from "@/i18n";
 import { useColors } from "@/hooks/useColors";
 
+// Complete any pending browser auth session (required for SSO on native).
+WebBrowser.maybeCompleteAuthSession();
+
 export default function Index() {
   const colors = useColors();
   const landing = useI18n().t.landing;
@@ -45,8 +50,16 @@ export default function Index() {
   // Which auth screen is showing: sign-in (default), sign-up (+ email code
   // verification), or forgot-password (send code, then code + new password).
   const [view, setView] = useState<
-    "signIn" | "signUp" | "signUpVerify" | "forgot" | "forgotVerify"
+    | "signIn"
+    | "signUp"
+    | "signUpVerify"
+    | "forgot"
+    | "forgotVerify"
+    | "phone"
+    | "phoneVerify"
   >("signIn");
+  const [phone, setPhone] = useState("");
+  const { startSSOFlow } = useSSO();
 
   const [activeRole, setActiveRole] = useState<string | null>(null);
   const [devLoading, setDevLoading] = useState<string | null>(null);
@@ -156,6 +169,7 @@ export default function Index() {
     setNeedsCode(false);
     setCode("");
     setNewPassword("");
+    setPhone("");
     setSignInError(null);
     setView("signIn");
     signIn.reset?.();
@@ -270,6 +284,79 @@ export default function Index() {
       }
     } catch {
       setSignInError(landing.resetPasswordError);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleSSO(strategy: "oauth_apple" | "oauth_google") {
+    if (submitting) return;
+    setSignInError(null);
+    setSubmitting(true);
+    try {
+      const {
+        createdSessionId,
+        setActive: ssoSetActive,
+        signIn: ssoSignIn,
+        signUp: ssoSignUp,
+      } = await startSSOFlow({
+        strategy,
+        redirectUrl: AuthSession.makeRedirectUri(),
+      });
+      if (createdSessionId && ssoSetActive) {
+        await ssoSetActive({ session: createdSessionId });
+        router.replace("/(home)/(tabs)" as Href);
+        return;
+      }
+      // No session: if Clerk returned an in-progress signIn/signUp, extra
+      // steps are required (e.g. MFA) that this screen doesn't handle —
+      // surface an error instead of silently dead-ending. If neither is
+      // present the user cancelled the browser flow; stay silent.
+      if (ssoSignIn || ssoSignUp) {
+        setSignInError(landing.ssoError);
+      }
+    } catch {
+      setSignInError(landing.ssoError);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handlePhoneSendCode() {
+    if (submitting || !phone.trim()) return;
+    setSignInError(null);
+    setSubmitting(true);
+    try {
+      const { error } = await signIn.phoneCode.sendCode({
+        phoneNumber: phone.trim(),
+      });
+      if (error) {
+        setSignInError(landing.phoneError);
+        return;
+      }
+      setView("phoneVerify");
+    } catch {
+      setSignInError(landing.phoneError);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handlePhoneVerify() {
+    if (submitting || !code.trim()) return;
+    setSignInError(null);
+    setSubmitting(true);
+    try {
+      const { error } = await signIn.phoneCode.verifyCode({
+        code: code.trim(),
+      });
+      if (error || signIn.status !== "complete") {
+        setSignInError(landing.signInError);
+        return;
+      }
+      await finalizeSignIn();
+    } catch {
+      setSignInError(landing.signInError);
     } finally {
       setSubmitting(false);
     }
@@ -458,6 +545,169 @@ export default function Index() {
                       testID="sign-up-link"
                     >
                       <Text style={s.secondaryLink}>{landing.signUpLink}</Text>
+                    </Pressable>
+                  </View>
+
+                  {Platform.OS === "ios" || Platform.OS === "android" ? (
+                    <>
+                      <View style={s.dividerRow}>
+                        <View style={s.dividerLine} />
+                        <Text style={s.dividerText}>{landing.orDivider}</Text>
+                        <View style={s.dividerLine} />
+                      </View>
+
+                      {Platform.OS === "ios" ? (
+                        <Pressable
+                          style={({ pressed }) => [
+                            s.ssoButton,
+                            busy && s.signInButtonDisabled,
+                            pressed && s.signInButtonPressed,
+                          ]}
+                          onPress={() => handleSSO("oauth_apple")}
+                          disabled={busy}
+                          testID="sso-apple-button"
+                        >
+                          <Text style={s.ssoButtonText}>
+                            {landing.continueWithApple}
+                          </Text>
+                        </Pressable>
+                      ) : (
+                        <>
+                          <Pressable
+                            style={({ pressed }) => [
+                              s.ssoButton,
+                              busy && s.signInButtonDisabled,
+                              pressed && s.signInButtonPressed,
+                            ]}
+                            onPress={() => handleSSO("oauth_google")}
+                            disabled={busy}
+                            testID="sso-google-button"
+                          >
+                            <Text style={s.ssoButtonText}>
+                              {landing.continueWithGoogle}
+                            </Text>
+                          </Pressable>
+                          <Pressable
+                            style={({ pressed }) => [
+                              s.ssoButton,
+                              busy && s.signInButtonDisabled,
+                              pressed && s.signInButtonPressed,
+                            ]}
+                            onPress={() => switchView("phone")}
+                            disabled={busy}
+                            testID="phone-sign-in-link"
+                          >
+                            <Text style={s.ssoButtonText}>
+                              {landing.phoneSignInLink}
+                            </Text>
+                          </Pressable>
+                        </>
+                      )}
+                    </>
+                  ) : null}
+                </View>
+              </>
+            ) : view === "phone" ? (
+              <>
+                <Text style={s.subtitle}>{landing.phoneTitle}</Text>
+                <View style={s.form}>
+                  <Text style={s.label}>{landing.phoneLabel}</Text>
+                  <TextInput
+                    style={s.input}
+                    value={phone}
+                    onChangeText={setPhone}
+                    placeholder={landing.phonePlaceholder}
+                    placeholderTextColor={colors.mutedForeground}
+                    keyboardType="phone-pad"
+                    autoComplete="tel"
+                    onSubmitEditing={handlePhoneSendCode}
+                    testID="phone-input"
+                  />
+
+                  {signInError ? (
+                    <Text style={s.formError} testID="sign-in-error">
+                      {signInError}
+                    </Text>
+                  ) : null}
+
+                  <Pressable
+                    style={({ pressed }) => [
+                      s.signInButton,
+                      (busy || !phone.trim()) && s.signInButtonDisabled,
+                      pressed && s.signInButtonPressed,
+                    ]}
+                    onPress={handlePhoneSendCode}
+                    disabled={busy || !phone.trim()}
+                    testID="phone-send-code-button"
+                  >
+                    {busy ? (
+                      <ActivityIndicator color={colors.primaryForeground} />
+                    ) : (
+                      <Text style={s.signInText}>{landing.phoneSendCode}</Text>
+                    )}
+                  </Pressable>
+
+                  <View style={s.secondaryRow}>
+                    <Pressable
+                      onPress={resetToSignIn}
+                      hitSlop={8}
+                      testID="back-to-sign-in-link"
+                    >
+                      <Text style={s.secondaryLink}>{landing.signInLink}</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              </>
+            ) : view === "phoneVerify" ? (
+              <>
+                <Text style={s.subtitle}>{landing.phoneVerifyHint}</Text>
+                <View style={s.form}>
+                  <Text style={s.label}>{landing.verifyTitle}</Text>
+                  <TextInput
+                    style={s.input}
+                    value={code}
+                    onChangeText={setCode}
+                    placeholder={landing.verifyPlaceholder}
+                    placeholderTextColor={colors.mutedForeground}
+                    keyboardType="number-pad"
+                    autoFocus
+                    testID="phone-verify-code-input"
+                  />
+
+                  {signInError ? (
+                    <Text style={s.formError} testID="sign-in-error">
+                      {signInError}
+                    </Text>
+                  ) : null}
+
+                  <Pressable
+                    style={({ pressed }) => [
+                      s.signInButton,
+                      (busy || !code.trim()) && s.signInButtonDisabled,
+                      pressed && s.signInButtonPressed,
+                    ]}
+                    onPress={handlePhoneVerify}
+                    disabled={busy || !code.trim()}
+                    testID="phone-verify-button"
+                  >
+                    {busy ? (
+                      <ActivityIndicator color={colors.primaryForeground} />
+                    ) : (
+                      <Text style={s.signInText}>{landing.verifyButton}</Text>
+                    )}
+                  </Pressable>
+
+                  <View style={s.secondaryRow}>
+                    <Pressable
+                      onPress={handlePhoneSendCode}
+                      disabled={busy}
+                      hitSlop={8}
+                      testID="phone-resend-code-link"
+                    >
+                      <Text style={s.secondaryLink}>{landing.resendCode}</Text>
+                    </Pressable>
+                    <Pressable onPress={resetToSignIn} hitSlop={8}>
+                      <Text style={s.secondaryLink}>{landing.startOver}</Text>
                     </Pressable>
                   </View>
                 </View>
@@ -905,6 +1155,41 @@ function styles(colors: ReturnType<typeof useColors>) {
       fontSize: 13,
       color: colors.primary,
       paddingVertical: 6,
+    },
+    dividerRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      marginTop: 20,
+      marginBottom: 16,
+    },
+    dividerLine: {
+      flex: 1,
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: colors.border,
+    },
+    dividerText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+    },
+    ssoButton: {
+      width: "100%",
+      minHeight: 48,
+      backgroundColor: colors.background,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 999,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingVertical: 12,
+      paddingHorizontal: 24,
+      marginBottom: 10,
+    },
+    ssoButtonText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 14,
+      color: colors.foreground,
     },
     devSection: {
       paddingHorizontal: 20,

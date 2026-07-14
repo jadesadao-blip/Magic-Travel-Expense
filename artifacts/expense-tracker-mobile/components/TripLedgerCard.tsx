@@ -86,7 +86,7 @@ export function TripLedgerCard({ trip, timeline }: Props) {
         })}
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.tableScroll}>
+      <ScrollView showsVerticalScrollIndicator={false} horizontal showsHorizontalScrollIndicator={false} style={s.tableScroll}>
         <View>
           <View style={s.tableHeadRow}>
             <Text style={[s.headCell, s.colDate]}>{ledger.date}</Text>

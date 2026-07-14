@@ -65,7 +65,16 @@ jest.mock("@expo/vector-icons", () => {
   };
 });
 
+jest.mock("expo-web-browser", () => ({
+  maybeCompleteAuthSession: jest.fn(),
+}));
+
+jest.mock("expo-auth-session", () => ({
+  makeRedirectUri: jest.fn(() => "exp://redirect"),
+}));
+
 jest.mock("@clerk/expo", () => ({
+  useSSO: () => ({ startSSOFlow: jest.fn() }),
   useAuth: () => ({
     isSignedIn: false,
     isLoaded: true,

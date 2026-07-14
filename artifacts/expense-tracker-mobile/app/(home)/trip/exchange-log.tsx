@@ -314,7 +314,7 @@ export default function ExchangeLogScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScrollView
+      <ScrollView showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: bottomPad + 100 }}
         refreshControl={
           <RefreshControl
@@ -327,7 +327,7 @@ export default function ExchangeLogScreen() {
         {summary.length > 0 && (
           <View style={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 }}>
             <Text style={s.sectionTitle}>{exchangeLog.summaryTitle}</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <ScrollView showsVerticalScrollIndicator={false} horizontal showsHorizontalScrollIndicator={false}>
               <View style={{ flexDirection: "row", gap: 8 }}>
                 {summary.map((item) => (
                   <SummaryCard key={item.toCurrency} item={item} colors={colors} />

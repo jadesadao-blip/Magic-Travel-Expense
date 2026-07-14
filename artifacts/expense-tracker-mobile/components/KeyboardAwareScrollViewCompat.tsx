@@ -8,7 +8,7 @@ export function KeyboardAwareScrollViewCompat({
   ...props
 }: Props) {
   return (
-    <ScrollView keyboardShouldPersistTaps={keyboardShouldPersistTaps} {...props}>
+    <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps={keyboardShouldPersistTaps} {...props}>
       {children}
     </ScrollView>
   );

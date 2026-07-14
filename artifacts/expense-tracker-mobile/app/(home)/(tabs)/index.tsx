@@ -703,6 +703,8 @@ export default function TripsScreen() {
   const {
     data: paginatedData,
     isLoading,
+    isError,
+    error,
     refetch,
     isRefetching,
     fetchNextPage,
@@ -796,6 +798,24 @@ export default function TripsScreen() {
               {Array.from({ length: SKELETON_COUNT }).map((_, i) => (
                 <TripCardSkeleton key={i} />
               ))}
+            </View>
+          ) : isError ? (
+            <View style={s.emptyState} testID="trips-error">
+              <Feather name="alert-triangle" size={40} color={colors.mutedForeground} />
+              <Text style={s.emptyTitle}>{home.loadFailedTitle}</Text>
+              <Text style={s.emptySubtitle}>
+                {error instanceof Error && error.message
+                  ? error.message
+                  : home.loadFailedMessage}
+              </Text>
+              <Pressable
+                style={({ pressed }) => [s.retryBtn, pressed && { opacity: 0.85 }]}
+                onPress={() => refetch()}
+                testID="trips-retry"
+              >
+                <Feather name="refresh-cw" size={16} color={colors.primaryForeground} />
+                <Text style={s.retryText}>{home.retry}</Text>
+              </Pressable>
             </View>
           ) : (
             <View style={s.emptyState}>
@@ -1051,6 +1071,23 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontFamily: "NotoSansLao_400Regular",
       fontSize: 13,
       color: colors.mutedForeground,
+      textAlign: "center",
+      paddingHorizontal: 24,
+    },
+    retryBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      marginTop: 14,
+      minHeight: 44,
+      paddingHorizontal: 20,
+      borderRadius: 999,
+      backgroundColor: colors.primary,
+    },
+    retryText: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 14,
+      color: colors.primaryForeground,
     },
   });
 }
@@ -1256,7 +1293,9 @@ function headerStyles(colors: ReturnType<typeof import("@/hooks/useColors").useC
       justifyContent: "center",
     },
     avatarInitials: {
-      fontFamily: "Inter_700Bold",
+      // NotoSansLao covers Lao AND Latin; Inter has no Lao glyphs, so Lao
+      // initials rendered as overflowing fallback text on native.
+      fontFamily: "NotoSansLao_700Bold",
       fontSize: 17,
       color: colors.primaryForeground,
     },

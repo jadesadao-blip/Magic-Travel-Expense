@@ -128,7 +128,7 @@ export default function NotificationsModal({
               <Text style={s.emptyText}>{n.empty}</Text>
             </View>
           ) : (
-            <FlatList
+            <FlatList showsVerticalScrollIndicator={false}
               data={items}
               keyExtractor={(item) => String(item.id)}
               style={{ maxHeight: 420 }}

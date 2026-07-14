@@ -1608,7 +1608,7 @@ export default function TripDetailScreen() {
         {trip.categories && trip.categories.length > 0 && (
           <View style={{ paddingHorizontal: 16, marginBottom: 16 }}>
             <Text style={s.sectionTitle}>{tripDetail.budgetCategories}</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <ScrollView showsVerticalScrollIndicator={false} horizontal showsHorizontalScrollIndicator={false}>
               <View style={{ flexDirection: "row", gap: 8 }}>
                 {trip.categories.map((cat) => {
                   const catPctRaw =

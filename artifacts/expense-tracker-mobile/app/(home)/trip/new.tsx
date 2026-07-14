@@ -19,7 +19,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -30,6 +29,8 @@ import { showAlert } from "@/utils/alert";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useI18n } from "@/i18n";
+import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
+import { PressableScale } from "@/components/PressableScale";
 
 type Step = "form" | "preview";
 
@@ -131,7 +132,7 @@ export default function NewTripScreen() {
   const [levelPickerIndex, setLevelPickerIndex] = useState<number | null>(null);
   const [levelPickerVisible, setLevelPickerVisible] = useState(false);
 
-  const { data: employeeList = [], isLoading: empLoading } = useQuery<EmployeeOption[]>({
+  const { data: employeeList = [], isLoading: _empLoading } = useQuery<EmployeeOption[]>({
     queryKey: ["/api/users/list"],
     queryFn: () => customFetch<EmployeeOption[]>("/api/users/list"),
   });
@@ -332,7 +333,6 @@ export default function NewTripScreen() {
   };
 
   const s = makeStyles(colors);
-  const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
   const formatDateInput = (text: string) => {
     const clean = text.replace(/\D/g, "");
@@ -442,14 +442,16 @@ export default function NewTripScreen() {
   const formatAmount = (amount: number) =>
     new Intl.NumberFormat("en-US").format(amount);
 
+  const bottomPad = Math.max(insets.bottom, 16);
+
   if (step === "preview") {
     return (
       <KeyboardAvoidingView
-        style={{ flex: 1, backgroundColor: colors.background }}
+        style={s.container}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <ScrollView
-          contentContainerStyle={[s.scroll, { paddingBottom: bottomPad + 32 }]}
+        <KeyboardAwareScrollViewCompat
+          contentContainerStyle={[s.scrollContent, { paddingBottom: bottomPad + 80 }]}
           keyboardShouldPersistTaps="handled"
         >
           <View style={s.header}>
@@ -467,9 +469,9 @@ export default function NewTripScreen() {
               <Text style={s.emptyText}>{newTrip.noCategories}</Text>
             </View>
           ) : (
-            <View style={s.section}>
-              <Text style={s.label}>{newTrip.categoriesLabel(previewCategories.length)}</Text>
-              <View style={{ gap: 8 }}>
+            <View style={s.card}>
+              <Text style={s.sectionTitle}>{newTrip.categoriesLabel(previewCategories.length)}</Text>
+              <View style={{ gap: 12 }}>
                 {previewCategories.map((cat, index) => (
                   <View key={index} style={s.categoryRow}>
                     <View style={{ flex: 1, minWidth: 0 }}>
@@ -478,37 +480,29 @@ export default function NewTripScreen() {
                         {formatAmount(cat.allocatedAmount)} {currency}
                       </Text>
                     </View>
-                    <Pressable
-                      style={({ pressed }) => [
-                        s.removeBtn,
-                        pressed && { opacity: 0.6 },
-                      ]}
+                    <PressableScale
+                      style={s.removeBtn}
                       onPress={() => handleRemoveCategory(index)}
-                      hitSlop={8}
+                      hitSlop={12}
                     >
                       <Feather name="x" size={16} color={colors.destructive} />
-                    </Pressable>
+                    </PressableScale>
                   </View>
                 ))}
               </View>
             </View>
           )}
+        </KeyboardAwareScrollViewCompat>
 
+        <View style={[s.footer, { paddingBottom: bottomPad }]}>
           <View style={s.buttonRow}>
-            <Pressable
-              style={({ pressed }) => [s.backBtn, pressed && { opacity: 0.8 }]}
-              onPress={handleBackToForm}
-            >
-              <Feather name="arrow-left" size={16} color={colors.foreground} />
+            <PressableScale style={s.backBtn} onPress={handleBackToForm}>
+              <Feather name="arrow-left" size={18} color={colors.foreground} />
               <Text style={s.backBtnText}>{newTrip.back}</Text>
-            </Pressable>
+            </PressableScale>
 
-            <Pressable
-              style={({ pressed }) => [
-                s.submitBtnFlex,
-                isPending && s.disabled,
-                pressed && { opacity: 0.85 },
-              ]}
+            <PressableScale
+              style={[s.submitBtnFlex, isPending && s.disabled]}
               onPress={() => handleCreate(previewCategories)}
               disabled={isPending}
             >
@@ -517,20 +511,20 @@ export default function NewTripScreen() {
               ) : (
                 <Text style={s.submitText}>{newTrip.createTrip}</Text>
               )}
-            </Pressable>
+            </PressableScale>
           </View>
-        </ScrollView>
+        </View>
       </KeyboardAvoidingView>
     );
   }
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: colors.background }}
+      style={s.container}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <ScrollView
-        contentContainerStyle={[s.scroll, { paddingBottom: bottomPad + 32 }]}
+      <KeyboardAwareScrollViewCompat
+        contentContainerStyle={[s.scrollContent, { paddingBottom: bottomPad + 80 }]}
         keyboardShouldPersistTaps="handled"
       >
         <View style={s.header}>
@@ -542,70 +536,72 @@ export default function NewTripScreen() {
           <Text style={s.screenSubtitle}>{newTrip.formSubtitle}</Text>
         </View>
 
-        <View style={s.section}>
-          <Text style={s.label}>{newTrip.nameLabel}</Text>
-          <TextInput
-            style={s.input}
-            value={name}
-            onChangeText={setName}
-            placeholder={newTrip.namePlaceholder}
-            placeholderTextColor={colors.mutedForeground}
-            testID="new-trip-name"
-          />
-        </View>
-
-        <View style={s.section}>
-          <Text style={s.label}>{newTrip.destinationLabel}</Text>
-          <TextInput
-            style={s.input}
-            value={destination}
-            onChangeText={setDestination}
-            placeholder={newTrip.destinationPlaceholder}
-            placeholderTextColor={colors.mutedForeground}
-          />
-        </View>
-
-        <View style={s.row}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={s.label}>{newTrip.startDateLabel}</Text>
+        <View style={s.card}>
+          <View style={s.inputContainer}>
+            <Text style={s.label}>{newTrip.nameLabel}</Text>
             <TextInput
-              style={[s.input, startDateError ? s.rateInputError : undefined]}
-              value={startDate}
-              onChangeText={handleStartDateChange}
-              placeholder={newTrip.datePlaceholder}
+              style={s.input}
+              value={name}
+              onChangeText={setName}
+              placeholder={newTrip.namePlaceholder}
               placeholderTextColor={colors.mutedForeground}
-              keyboardType="numeric"
-              maxLength={10}
-              testID="new-trip-start-date"
+              testID="new-trip-name"
             />
-            {startDateError ? (
-              <Text style={s.rateError} testID="date-error-start">
-                {startDateError}
-              </Text>
-            ) : null}
           </View>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={s.label}>{newTrip.endDateLabel}</Text>
+
+          <View style={s.inputContainer}>
+            <Text style={s.label}>{newTrip.destinationLabel}</Text>
             <TextInput
-              style={[s.input, endDateError ? s.rateInputError : undefined]}
-              value={endDate}
-              onChangeText={handleEndDateChange}
-              placeholder={newTrip.datePlaceholder}
+              style={s.input}
+              value={destination}
+              onChangeText={setDestination}
+              placeholder={newTrip.destinationPlaceholder}
               placeholderTextColor={colors.mutedForeground}
-              keyboardType="numeric"
-              maxLength={10}
-              testID="new-trip-end-date"
             />
-            {endDateError ? (
-              <Text style={s.rateError} testID="date-error-end">
-                {endDateError}
-              </Text>
-            ) : null}
+          </View>
+
+          <View style={s.row}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={s.label}>{newTrip.startDateLabel}</Text>
+              <TextInput
+                style={[s.input, startDateError ? s.rateInputError : undefined]}
+                value={startDate}
+                onChangeText={handleStartDateChange}
+                placeholder={newTrip.datePlaceholder}
+                placeholderTextColor={colors.mutedForeground}
+                keyboardType="numeric"
+                maxLength={10}
+                testID="new-trip-start-date"
+              />
+              {startDateError ? (
+                <Text style={s.rateError} testID="date-error-start">
+                  {startDateError}
+                </Text>
+              ) : null}
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={s.label}>{newTrip.endDateLabel}</Text>
+              <TextInput
+                style={[s.input, endDateError ? s.rateInputError : undefined]}
+                value={endDate}
+                onChangeText={handleEndDateChange}
+                placeholder={newTrip.datePlaceholder}
+                placeholderTextColor={colors.mutedForeground}
+                keyboardType="numeric"
+                maxLength={10}
+                testID="new-trip-end-date"
+              />
+              {endDateError ? (
+                <Text style={s.rateError} testID="date-error-end">
+                  {endDateError}
+                </Text>
+              ) : null}
+            </View>
           </View>
         </View>
 
-        <View style={s.section}>
-          <Text style={s.label}>{newTrip.currencyLabel}</Text>
+        <View style={s.card}>
+          <Text style={s.sectionTitle}>{newTrip.currencyLabel}</Text>
           <View style={s.currencyGrid}>
             {BASE_CURRENCIES.map((c) => (
               <Pressable
@@ -619,209 +615,226 @@ export default function NewTripScreen() {
               </Pressable>
             ))}
           </View>
-        </View>
 
-        <View style={s.section}>
-          <Text style={s.label}>{newTrip.exchangeRatesLabel}</Text>
-          <Text style={s.hint}>{newTrip.exchangeRatesHint}</Text>
-          <View style={{ gap: 8, marginTop: 8 }}>
-            {exchangeRates.map((rate, index) => (
-              <View key={`${rate.currency}-${index}`}>
-                <View style={s.rateRow} testID={`rate-row-${rate.currency}`}>
-                  <Pressable
-                    style={({ pressed }) => [
-                      s.rateCurrencyBadge,
-                      pressed && { opacity: 0.7 },
-                    ]}
-                    onPress={() => handleOpenCurrencyPicker(index)}
-                    hitSlop={4}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${newTrip.selectCurrency}: ${rate.currency}`}
-                  >
-                    <Text style={s.rateCurrencyText}>{rate.currency}</Text>
-                    <Feather name="chevron-down" size={10} color={colors.mutedForeground} />
-                  </Pressable>
-                  <TextInput
-                    style={[s.rateInput, rateErrors[index] ? s.rateInputError : undefined]}
-                    value={rawRateStrings[index] ?? ""}
-                    onChangeText={(t) => handleRateChange(index, t)}
-                    placeholder={newTrip.ratePlaceholder}
-                    placeholderTextColor={colors.mutedForeground}
-                    keyboardType="numeric"
-                    testID={`rate-input-${rate.currency}`}
-                  />
-                  <Pressable
-                    style={({ pressed }) => [s.rateRemoveBtn, pressed && { opacity: 0.6 }]}
-                    onPress={() => handleRemoveRate(index)}
-                    hitSlop={8}
-                    testID={`rate-remove-${rate.currency}`}
-                  >
-                    <Feather name="x" size={14} color={colors.destructive} />
-                  </Pressable>
-                </View>
-                {rateErrors[index] ? (
-                  <Text
-                    style={s.rateError}
-                    testID={`rate-error-${rate.currency}`}
-                  >
-                    {rateErrors[index]}
-                  </Text>
-                ) : null}
-              </View>
-            ))}
-          </View>
-          {availableCurrencies.length > 0 && (
-            <Pressable
-              style={({ pressed }) => [s.addRateBtn, pressed && { opacity: 0.7 }]}
-              onPress={handleAddRate}
-              testID="add-rate-btn"
-            >
-              <Feather name="plus" size={14} color={colors.primary} />
-              <Text style={s.addRateBtnText}>{newTrip.addRate}</Text>
-            </Pressable>
-          )}
-        </View>
-
-        <View style={s.section}>
-          <View style={s.participantHeader}>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={s.label}>{newTrip.participantsLabel}</Text>
-              <Text style={s.hint}>{newTrip.participantsHint}</Text>
-            </View>
-            <Text style={s.participantCount} testID="participant-count">
-              {participants.length}
-            </Text>
-          </View>
-          <View style={{ gap: 10, marginTop: 8 }}>
-            {participants.map((p, index) => (
-              <View key={p.key} style={s.participantRow} testID={`participant-row-${index}`}>
-                <View style={s.participantTopRow}>
-                  <Text style={s.participantIndex}>{index + 1}.</Text>
-                  <Pressable
-                    style={({ pressed }) => [s.participantSelect, pressed && { opacity: 0.7 }]}
-                    onPress={() => handleOpenTravelerPicker(index)}
-                    disabled={empLoading}
-                    testID={`participant-select-${index}`}
-                  >
-                    <Text
-                      style={[
-                        s.participantSelectText,
-                        !p.userName && !p.isExternalGuest && { color: colors.mutedForeground },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {p.isExternalGuest
-                        ? newTrip.externalGuestOption
-                        : p.userName || newTrip.selectTraveler}
-                    </Text>
-                    <Feather name="chevron-down" size={14} color={colors.mutedForeground} />
-                  </Pressable>
-                  <Pressable
-                    style={({ pressed }) => [s.rateRemoveBtn, pressed && { opacity: 0.6 }]}
-                    onPress={() => handleRemoveParticipant(index)}
-                    hitSlop={8}
-                    testID={`participant-remove-${index}`}
-                  >
-                    <Feather name="x" size={14} color={colors.destructive} />
-                  </Pressable>
-                </View>
-
-                {p.isExternalGuest && (
-                  <View style={s.participantGuestBlock}>
-                    <TextInput
-                      style={s.input}
-                      value={p.userName}
-                      onChangeText={(text) => updateParticipant(index, { userName: text })}
-                      placeholder={newTrip.guestNamePlaceholder}
-                      placeholderTextColor={colors.mutedForeground}
-                      testID={`participant-guest-name-${index}`}
-                    />
+          <View style={{ marginTop: 24 }}>
+            <Text style={s.sectionTitle}>{newTrip.exchangeRatesLabel}</Text>
+            <Text style={s.hint}>{newTrip.exchangeRatesHint}</Text>
+            <View style={{ gap: 12, marginTop: 12 }}>
+              {exchangeRates.map((rate, index) => (
+                <View key={`${rate.currency}-${index}`}>
+                  <View style={s.rateRow} testID={`rate-row-${rate.currency}`}>
                     <Pressable
-                      style={({ pressed }) => [s.participantLevelBtn, pressed && { opacity: 0.7 }]}
-                      onPress={() => handleOpenLevelPicker(index)}
-                      testID={`participant-guest-level-${index}`}
+                      style={({ pressed }) => [
+                        s.rateCurrencyBadge,
+                        pressed && { opacity: 0.7 },
+                      ]}
+                      onPress={() => handleOpenCurrencyPicker(index)}
+                      hitSlop={4}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${newTrip.selectCurrency}: ${rate.currency}`}
                     >
-                      <Text style={s.participantLevelBtnText}>
-                        {p.levelNumber !== null
-                          ? newTrip.levelBadge(p.levelNumber)
-                          : `${newTrip.equivalentLevel}: ${newTrip.selectLevel}`}
-                      </Text>
-                      <Feather name="chevron-down" size={12} color={colors.mutedForeground} />
+                      <Text style={s.rateCurrencyText}>{rate.currency}</Text>
+                      <Feather name="chevron-down" size={14} color={colors.foreground} />
+                    </Pressable>
+
+                    <TextInput
+                      style={[s.rateInput, rateErrors[index] ? s.rateInputError : undefined]}
+                      value={rawRateStrings[index]}
+                      onChangeText={(text) => handleRateChange(index, text)}
+                      placeholder={newTrip.ratePlaceholder}
+                      placeholderTextColor={colors.mutedForeground}
+                      keyboardType="numeric"
+                      testID={`rate-input-${rate.currency}`}
+                    />
+
+                    <Pressable
+                      style={({ pressed }) => [
+                        s.rateRemoveBtn,
+                        pressed && { opacity: 0.7 },
+                      ]}
+                      onPress={() => handleRemoveRate(index)}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel={newTrip.removeRate}
+                      testID={`rate-remove-${rate.currency}`}
+                    >
+                      <Feather name="x" size={16} color={colors.destructive} />
                     </Pressable>
                   </View>
-                )}
+                  {rateErrors[index] ? (
+                    <Text style={s.rateError} testID={`rate-error-${rate.currency}`}>
+                      {rateErrors[index]}
+                    </Text>
+                  ) : null}
+                </View>
+              ))}
+            </View>
 
-                {(p.userId !== null || (p.isExternalGuest && p.levelNumber !== null)) &&
-                  p.perDiemRate > 0 && (
-                    <Text style={s.participantRate}>
-                      {p.levelNumber !== null ? `${newTrip.levelBadge(p.levelNumber)} · ` : ""}
+            {availableCurrencies.length > 0 && (
+              <PressableScale style={s.addRateBtn} onPress={handleAddRate} testID="add-rate-btn">
+                <Feather name="plus" size={16} color={colors.primary} />
+                <Text style={s.addRateBtnText}>{newTrip.addRate}</Text>
+              </PressableScale>
+            )}
+          </View>
+        </View>
+
+        <View style={s.card}>
+          <Text style={s.sectionTitle}>{newTrip.templateLabel}</Text>
+          <View style={{ gap: 12 }}>
+            <Pressable
+              style={[s.templateChip, selectedTemplateId === null && s.templateChipActive]}
+              onPress={() => handleSelectTemplate(null)}
+            >
+              <Text style={[s.templateText, selectedTemplateId === null && s.templateTextActive]}>
+                {newTrip.noTemplate}
+              </Text>
+              {selectedTemplateId === null && (
+                <Feather name="check" size={16} color={colors.primary} />
+              )}
+            </Pressable>
+
+            {templates?.map((t) => (
+              <Pressable
+                key={t.id}
+                style={[s.templateChip, selectedTemplateId === t.id && s.templateChipActive]}
+                onPress={() => handleSelectTemplate(t.id)}
+              >
+                <View style={{ flex: 1, paddingRight: 16 }}>
+                  <Text style={[s.templateText, selectedTemplateId === t.id && s.templateTextActive]}>
+                    {t.name}
+                  </Text>
+                  {t.description ? (
+                    <Text style={s.templateDesc}>{t.description}</Text>
+                  ) : null}
+                  {(previewedTemplateId === t.id ? previewCategories.length : t.categories.length) > 0 ? (
+                    <Text style={s.templateCategoryCount}>
+                      {newTrip.templateCategoryCount(previewedTemplateId === t.id ? previewCategories.length : t.categories.length)}
+                    </Text>
+                  ) : null}
+                </View>
+                {selectedTemplateId === t.id && (
+                  <Feather name="check" size={16} color={colors.primary} />
+                )}
+              </Pressable>
+            ))}
+          </View>
+        </View>
+
+        <View style={s.card}>
+          <View style={s.participantHeader}>
+            <Text style={s.sectionTitle}>{newTrip.participantsLabel}</Text>
+            {participants.length > 0 && (
+              <View style={s.participantBadgeCount}>
+                <Text style={s.participantCount} testID="participant-count">
+                  {participants.length}
+                </Text>
+              </View>
+            )}
+          </View>
+          <Text style={s.hint}>{newTrip.participantsHint}</Text>
+
+          {participants.length > 0 && (
+            <View style={{ gap: 16, marginTop: 16 }}>
+              {participants.map((p, index) => (
+                <View key={p.key} style={s.participantRow} testID={`participant-row-${index}`}>
+                  <View style={s.participantTopRow}>
+                    <Text style={s.participantIndex}>{index + 1}.</Text>
+                    <Pressable
+                      style={({ pressed }) => [
+                        s.participantSelect,
+                        pressed && { opacity: 0.7 },
+                      ]}
+                      onPress={() => handleOpenTravelerPicker(index)}
+                      testID={`participant-select-${index}`}
+                    >
+                      <Text
+                        style={[
+                          s.participantSelectText,
+                          !p.userName && !p.isExternalGuest && { color: colors.mutedForeground },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {p.isExternalGuest
+                          ? newTrip.externalGuestOption
+                          : p.userName || newTrip.selectTraveler}
+                      </Text>
+                      <Feather name="chevron-down" size={14} color={colors.mutedForeground} />
+                    </Pressable>
+                    <PressableScale
+                      style={s.rateRemoveBtn}
+                      onPress={() => handleRemoveParticipant(index)}
+                      hitSlop={8}
+                      testID={`participant-remove-${index}`}
+                    >
+                      <Feather name="x" size={16} color={colors.destructive} />
+                    </PressableScale>
+                  </View>
+
+                  {p.isExternalGuest && (
+                    <View style={s.participantGuestBlock}>
+                      <TextInput
+                        style={s.input}
+                        value={p.userName}
+                        onChangeText={(txt) => updateParticipant(index, { userName: txt })}
+                        placeholder={newTrip.guestNamePlaceholder}
+                        placeholderTextColor={colors.mutedForeground}
+                        testID={`participant-guest-name-${index}`}
+                      />
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                        <Text style={s.labelGuest}>{newTrip.equivalentLevel}</Text>
+                        <Pressable
+                          style={({ pressed }) => [
+                            s.participantLevelBtn,
+                            pressed && { opacity: 0.7 },
+                          ]}
+                          onPress={() => handleOpenLevelPicker(index)}
+                          testID={`participant-guest-level-${index}`}
+                        >
+                          <Text
+                            style={[
+                              s.participantLevelBtnText,
+                              p.levelNumber === null && { color: colors.mutedForeground },
+                            ]}
+                          >
+                            {p.levelNumber !== null
+                              ? newTrip.levelBadge(p.levelNumber)
+                              : newTrip.selectLevel}
+                          </Text>
+                          <Feather name="chevron-down" size={14} color={colors.mutedForeground} />
+                        </Pressable>
+                      </View>
+                    </View>
+                  )}
+
+                  {(p.perDiemRate > 0 || p.accommodationRate > 0) && (
+                    <Text style={s.participantRateText}>
                       {newTrip.participantRate(
-                        p.perDiemRate.toLocaleString(),
-                        p.accommodationRate.toLocaleString(),
+                        formatAmount(p.perDiemRate),
+                        formatAmount(p.accommodationRate),
                       )}
                     </Text>
                   )}
-              </View>
-            ))}
-          </View>
-          {participants.length < 20 && (
-            <Pressable
-              style={({ pressed }) => [s.addRateBtn, pressed && { opacity: 0.7 }]}
-              onPress={handleAddParticipant}
-              testID="participant-add"
-            >
-              <Feather name="plus" size={14} color={colors.primary} />
-              <Text style={s.addRateBtnText}>{newTrip.addParticipant}</Text>
-            </Pressable>
-          )}
-        </View>
-
-        {templates && templates.length > 0 && (
-          <View style={s.section}>
-            <Text style={s.label}>{newTrip.templateLabel}</Text>
-            <View style={{ gap: 8 }}>
-              <Pressable
-                style={[s.templateChip, selectedTemplateId === null && s.templateChipActive]}
-                onPress={() => handleSelectTemplate(null)}
-              >
-                <Text style={[s.templateText, selectedTemplateId === null && s.templateTextActive]}>
-                  {newTrip.noTemplate}
-                </Text>
-              </Pressable>
-              {templates.map((t) => (
-                <Pressable
-                  key={t.id}
-                  style={[s.templateChip, selectedTemplateId === t.id && s.templateChipActive]}
-                  onPress={() => handleSelectTemplate(t.id)}
-                >
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={[s.templateText, selectedTemplateId === t.id && s.templateTextActive]}>
-                      {t.name}
-                    </Text>
-                    {t.description ? (
-                      <Text style={s.templateDesc}>{t.description}</Text>
-                    ) : null}
-                    {(previewedTemplateId === t.id ? previewCategories.length : t.categories.length) > 0 ? (
-                      <Text style={s.templateCategoryCount}>
-                        {newTrip.templateCategoryCount(previewedTemplateId === t.id ? previewCategories.length : t.categories.length)}
-                      </Text>
-                    ) : null}
-                  </View>
-                  {selectedTemplateId === t.id && (
-                    <Feather name="check" size={16} color={colors.primary} />
-                  )}
-                </Pressable>
+                </View>
               ))}
             </View>
-          </View>
-        )}
+          )}
 
-        <Pressable
-          style={({ pressed }) => [
-            s.submitBtn,
-            (!name || isPending) && s.disabled,
-            pressed && { opacity: 0.85 },
-          ]}
+          <PressableScale
+            style={s.addParticipantBtn}
+            onPress={handleAddParticipant}
+            testID="participant-add"
+          >
+            <Feather name="plus" size={16} color={colors.primary} />
+            <Text style={s.addParticipantBtnText}>{newTrip.addParticipant}</Text>
+          </PressableScale>
+        </View>
+
+      </KeyboardAwareScrollViewCompat>
+
+      <View style={[s.footer, { paddingBottom: bottomPad }]}>
+        <PressableScale
+          style={[s.submitBtn, (!name || isPending) && s.disabled]}
           onPress={handleNextFromForm}
           disabled={!name || isPending}
           testID="new-trip-submit"
@@ -836,8 +849,8 @@ export default function NewTripScreen() {
           ) : (
             <Text style={s.submitText}>{newTrip.createTrip}</Text>
           )}
-        </Pressable>
-      </ScrollView>
+        </PressableScale>
+      </View>
 
       {pickerRowIndex !== null && (
         <AndroidActionSheet
@@ -899,13 +912,23 @@ export default function NewTripScreen() {
 
 function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>) {
   return StyleSheet.create({
-    scroll: { padding: 20 },
-    header: { alignItems: "center", marginBottom: 32, marginTop: 8 },
+    container: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    scrollContent: {
+      padding: 16,
+    },
+    header: {
+      alignItems: "center",
+      marginBottom: 32,
+      marginTop: 16,
+    },
     badge: {
       width: 64,
       height: 64,
       backgroundColor: colors.primary,
-      borderRadius: colors.radius,
+      borderRadius: 16,
       alignItems: "center",
       justifyContent: "center",
       marginBottom: 16,
@@ -930,12 +953,31 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
     },
     screenSubtitle: {
       fontFamily: "NotoSansLao_400Regular",
-      fontSize: 14,
+      fontSize: 15,
       color: colors.mutedForeground,
       textAlign: "center",
     },
-    section: { marginBottom: 20 },
-    row: { flexDirection: "row", gap: 12, marginBottom: 20 },
+    card: {
+      backgroundColor: colors.card,
+      borderRadius: 20,
+      padding: 20,
+      marginBottom: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    sectionTitle: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 18,
+      color: colors.foreground,
+      marginBottom: 16,
+    },
+    inputContainer: {
+      marginBottom: 20,
+    },
+    row: {
+      flexDirection: "row",
+      gap: 12,
+    },
     label: {
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 13,
@@ -947,72 +989,96 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
     input: {
       height: 48,
       backgroundColor: colors.input,
-      borderRadius: colors.radius,
+      borderRadius: 12,
       borderWidth: 1,
       borderColor: colors.border,
-      paddingHorizontal: 12,
+      paddingHorizontal: 16,
       color: colors.foreground,
       fontFamily: "NotoSansLao_400Regular",
-      fontSize: 15,
+      fontSize: 16,
     },
-    currencyGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    currencyGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 10,
+    },
     currencyChip: {
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-      borderRadius: colors.radius,
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      borderRadius: 12,
       backgroundColor: colors.secondary,
       borderWidth: 1,
       borderColor: colors.border,
     },
-    currencyChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    currencyChipActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
     currencyText: {
       fontFamily: "NotoSansLao_500Medium",
-      fontSize: 13,
+      fontSize: 14,
       color: colors.mutedForeground,
     },
-    currencyTextActive: { color: colors.primaryForeground },
+    currencyTextActive: {
+      color: colors.primaryForeground,
+    },
     templateChip: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      padding: 12,
-      borderRadius: colors.radius,
-      backgroundColor: colors.card,
+      padding: 16,
+      borderRadius: 16,
+      backgroundColor: colors.background,
       borderWidth: 1,
       borderColor: colors.border,
     },
-    templateChipActive: { borderColor: colors.primary },
+    templateChipActive: {
+      borderColor: colors.primary,
+      backgroundColor: colors.primary + "0A", // subtle highlight
+    },
     templateText: {
       fontFamily: "NotoSansLao_500Medium",
-      fontSize: 14,
+      fontSize: 15,
       color: colors.foreground,
     },
-    templateTextActive: { color: colors.primary },
+    templateTextActive: {
+      color: colors.primary,
+    },
     templateDesc: {
       fontFamily: "NotoSansLao_400Regular",
-      fontSize: 12,
+      fontSize: 13,
       color: colors.mutedForeground,
-      marginTop: 2,
+      marginTop: 4,
     },
     templateCategoryCount: {
       fontFamily: "NotoSansLao_400Regular",
-      fontSize: 12,
+      fontSize: 13,
       color: colors.mutedForeground,
-      marginTop: 2,
+      marginTop: 4,
+    },
+    footer: {
+      paddingHorizontal: 16,
+      paddingTop: 16,
+      backgroundColor: colors.background,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      position: "absolute",
+      bottom: 0,
+      left: 0,
+      right: 0,
     },
     submitBtn: {
-      height: 52,
+      height: 56,
       backgroundColor: colors.primary,
-      borderRadius: colors.radius,
+      borderRadius: 16,
       alignItems: "center",
       justifyContent: "center",
-      marginTop: 8,
     },
     submitBtnFlex: {
       flex: 1,
-      height: 52,
+      height: 56,
       backgroundColor: colors.primary,
-      borderRadius: colors.radius,
+      borderRadius: 16,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -1025,116 +1091,132 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       flexDirection: "row",
       alignItems: "center",
     },
-    disabled: { opacity: 0.5 },
+    disabled: {
+      opacity: 0.5,
+    },
     categoryRow: {
       flexDirection: "row",
       alignItems: "center",
-      padding: 14,
-      borderRadius: colors.radius,
-      backgroundColor: colors.card,
+      padding: 16,
+      borderRadius: 16,
+      backgroundColor: colors.background,
       borderWidth: 1,
       borderColor: colors.border,
     },
     categoryName: {
       fontFamily: "NotoSansLao_500Medium",
-      fontSize: 14,
+      fontSize: 15,
       color: colors.foreground,
     },
     categoryAmount: {
       fontFamily: "NotoSansLao_400Regular",
-      fontSize: 12,
+      fontSize: 13,
       color: colors.mutedForeground,
-      marginTop: 2,
+      marginTop: 4,
     },
     removeBtn: {
-      width: 32,
-      height: 32,
-      borderRadius: colors.radius / 2,
+      width: 36,
+      height: 36,
+      borderRadius: 18,
       backgroundColor: colors.destructive + "18",
       alignItems: "center",
       justifyContent: "center",
-      marginLeft: 8,
+      marginLeft: 12,
     },
     emptyState: {
       alignItems: "center",
-      paddingVertical: 40,
-      gap: 12,
+      paddingVertical: 48,
+      gap: 16,
     },
     emptyText: {
       fontFamily: "NotoSansLao_400Regular",
-      fontSize: 14,
+      fontSize: 15,
       color: colors.mutedForeground,
     },
     hint: {
       fontFamily: "NotoSansLao_400Regular",
-      fontSize: 12,
+      fontSize: 14,
       color: colors.mutedForeground,
-      marginBottom: 4,
+      marginBottom: 8,
     },
     rateRow: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 8,
+      gap: 12,
     },
     rateCurrencyBadge: {
-      height: 40,
-      paddingHorizontal: 8,
-      borderRadius: colors.radius,
-      backgroundColor: colors.secondary,
+      height: 48,
+      paddingHorizontal: 12,
+      borderRadius: 12,
+      backgroundColor: colors.background,
       borderWidth: 1,
       borderColor: colors.border,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
-      gap: 3,
+      gap: 6,
+      minWidth: 80,
     },
     rateCurrencyText: {
       fontFamily: "NotoSansLao_700Bold",
-      fontSize: 12,
+      fontSize: 14,
       color: colors.foreground,
     },
     rateInput: {
       flex: 1,
-      height: 40,
+      height: 48,
       backgroundColor: colors.input,
-      borderRadius: colors.radius,
+      borderRadius: 12,
       borderWidth: 1,
       borderColor: colors.border,
-      paddingHorizontal: 10,
+      paddingHorizontal: 12,
       color: colors.foreground,
       fontFamily: "NotoSansLao_400Regular",
-      fontSize: 14,
+      fontSize: 15,
     },
     rateRemoveBtn: {
-      width: 32,
-      height: 32,
-      borderRadius: colors.radius / 2,
+      width: 36,
+      height: 36,
+      borderRadius: 18,
       backgroundColor: colors.destructive + "18",
       alignItems: "center",
       justifyContent: "center",
     },
-    participantHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
+    participantHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+    },
+    participantBadgeCount: {
+      backgroundColor: colors.primary + "20",
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 12,
+      marginBottom: 16,
+    },
     participantCount: {
       fontFamily: "NotoSansLao_700Bold",
-      fontSize: 16,
-      color: colors.foreground,
-      minWidth: 24,
-      textAlign: "center",
+      fontSize: 14,
+      color: colors.primary,
     },
     participantRow: {
-      backgroundColor: colors.card,
+      backgroundColor: colors.background,
       borderWidth: 1,
       borderColor: colors.border,
-      borderRadius: colors.radius,
-      padding: 10,
-      gap: 8,
+      borderRadius: 16,
+      padding: 16,
+      gap: 12,
     },
-    participantTopRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    participantTopRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+    },
     participantIndex: {
-      fontFamily: "NotoSansLao_400Regular",
-      fontSize: 12,
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 14,
       color: colors.mutedForeground,
-      width: 18,
+      width: 20,
       textAlign: "right",
     },
     participantSelect: {
@@ -1143,91 +1225,120 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      gap: 6,
-      backgroundColor: colors.background,
+      gap: 8,
+      backgroundColor: colors.input,
       borderWidth: 1,
       borderColor: colors.border,
-      borderRadius: 8,
-      paddingHorizontal: 10,
-      paddingVertical: 8,
+      borderRadius: 12,
+      paddingHorizontal: 16,
+      height: 48,
     },
     participantSelectText: {
-      fontFamily: "NotoSansLao_400Regular",
-      fontSize: 14,
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 15,
       color: colors.foreground,
       flex: 1,
       minWidth: 0,
     },
-    participantGuestBlock: { marginLeft: 26, gap: 8 },
+    participantGuestBlock: {
+      marginLeft: 32,
+      gap: 12,
+    },
+    labelGuest: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 13,
+      color: colors.mutedForeground,
+    },
     participantLevelBtn: {
+      flex: 1,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      gap: 6,
-      backgroundColor: colors.background,
+      gap: 8,
+      backgroundColor: colors.input,
       borderWidth: 1,
       borderColor: colors.border,
-      borderRadius: 8,
-      paddingHorizontal: 10,
-      paddingVertical: 6,
+      borderRadius: 12,
+      paddingHorizontal: 16,
+      height: 48,
     },
     participantLevelBtnText: {
-      fontFamily: "NotoSansLao_400Regular",
-      fontSize: 12,
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 14,
       color: colors.foreground,
     },
-    participantRate: {
+    participantRateText: {
       fontFamily: "NotoSansLao_400Regular",
-      fontSize: 11,
+      fontSize: 13,
       color: colors.mutedForeground,
-      marginLeft: 26,
+      marginLeft: 32,
+      marginTop: 4,
+    },
+    addParticipantBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      marginTop: 20,
+      height: 48,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderStyle: "dashed",
+      backgroundColor: colors.background,
+    },
+    addParticipantBtnText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 15,
+      color: colors.foreground,
     },
     addRateBtn: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 6,
-      marginTop: 10,
-      alignSelf: "flex-start",
-      paddingVertical: 6,
-      paddingHorizontal: 12,
-      borderRadius: colors.radius,
+      justifyContent: "center",
+      gap: 8,
+      marginTop: 16,
+      height: 48,
+      borderRadius: 12,
       borderWidth: 1,
-      borderColor: colors.primary,
+      borderColor: colors.border,
+      borderStyle: "dashed",
+      backgroundColor: colors.background,
     },
     addRateBtnText: {
       fontFamily: "NotoSansLao_500Medium",
-      fontSize: 13,
-      color: colors.primary,
+      fontSize: 15,
+      color: colors.foreground,
     },
     rateInputError: {
       borderColor: colors.destructive,
     },
     rateError: {
       fontFamily: "NotoSansLao_400Regular",
-      fontSize: 11,
+      fontSize: 12,
       color: colors.destructive,
-      marginTop: 3,
-      marginLeft: 64,
+      marginTop: 4,
+      marginLeft: 92,
     },
     buttonRow: {
       flexDirection: "row",
       gap: 12,
-      marginTop: 8,
     },
     backBtn: {
-      height: 52,
-      paddingHorizontal: 16,
-      borderRadius: colors.radius,
+      height: 56,
+      paddingHorizontal: 20,
+      borderRadius: 16,
       borderWidth: 1,
       borderColor: colors.border,
       backgroundColor: colors.card,
       flexDirection: "row",
       alignItems: "center",
-      gap: 6,
+      justifyContent: "center",
+      gap: 8,
     },
     backBtnText: {
-      fontFamily: "NotoSansLao_500Medium",
-      fontSize: 15,
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 16,
       color: colors.foreground,
     },
   });
