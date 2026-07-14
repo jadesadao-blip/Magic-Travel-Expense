@@ -61,3 +61,20 @@ The expo workflow runs Metro with `CI=true` → "reloads are disabled". Editing
 page load — Metro serves the bundle it built at startup. You must **restart the
 expo workflow** to rebundle. Symptom of stale bundle in the font diagnostic:
 `fontFacesCount` unchanged and the new `@font-face` missing from the injected CSS.
+
+# Cloning style onto Text's wrapper is silently discarded
+
+On web, top-level `<Text>`'s patched render returns a TextAncestorContext
+Provider (sometimes wrapping a LocaleProvider) around the raw DOM `<div>` —
+cloning a `style` prop onto those wrappers is a no-op, so the original
+array-style clone never actually delivered the default font at top level.
+**Fix:** `patchHostDescendant` in `defaultFont.ts` walks the single-child
+wrapper chain (depth-limited) and merges `{fontFamily, ...existing}` as a
+PLAIN OBJECT onto the host element (never an array → CSSStyleDeclaration
+crash impossible; explicit fontFamily in the flattened style wins). Nested
+spans (string-typed render results) stay untouched and inherit via CSS.
+**Pinned by:** `__tests__/defaultFont.test.tsx` (jsdom + react-dom +
+react-native-web via jest.mock) — nested-Text no-crash, top-level font
+applied, explicit font wins. Full chromium (`chromium-*/chrome-linux64/chrome`
+from the playwright cache) works for live checks; the headless-shell binary
+SIGSEGVs on this host.
