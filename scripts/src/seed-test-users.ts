@@ -130,6 +130,26 @@ const TEST_USERS = [
     role: "EMPLOYEE" as const,
     department: "HR and Administration",
   },
+  {
+    // Dedicated user for the WEB personal-signup e2e spec
+    // (artifacts/expense-tracker/e2e/personal-signup-external-home.spec.ts).
+    // Seeded with a COMPLETE EMPLOYEE profile so it is clean by default; the
+    // spec resets it at runtime to an INCOMPLETE profile, chooses the
+    // "Personal" account type in the web onboarding (which flips the account
+    // external via department = EXTERNAL_DEPT), and — after an admin
+    // activates the account — verifies the web app lands in the external
+    // activities area instead of the employee navigation. The spec restores
+    // the employee department + ACTIVE status in afterAll. Kept separate from
+    // magic.personalsignup (owned by the MOBILE personal-signup spec, which
+    // can run concurrently) and magic.webonboarding (owned by the web
+    // pending-approval spec) so concurrent suites never corrupt each other's
+    // profile/status state.
+    email: "magic.webpersonalsignup@example.com",
+    firstName: "ທົດສອບ",
+    lastName: "ບຸກຄົນເວັບ",
+    role: "EMPLOYEE" as const,
+    department: "HR and Administration",
+  },
 ];
 
 async function seedUser(def: (typeof TEST_USERS)[number]) {
