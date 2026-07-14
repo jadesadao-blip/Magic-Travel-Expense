@@ -22,24 +22,71 @@ export function toIso(daysFromToday: number): string {
 
 /**
  * Returns true if the Expo Metro dev server is reachable at the configured
- * METRO_PORT (default 8082). Used by Metro-dependent e2e specs to skip
- * gracefully when Metro is not running.
+ * METRO_PORT. Used by Metro-dependent e2e specs to skip gracefully when Metro
+ * is not running.
+ *
+ * METRO_PORT is resolved by playwright.config.ts: an explicit env var wins,
+ * otherwise the config probes ports 8081-8099 for a live Metro at startup and
+ * writes the discovered port back into process.env.METRO_PORT. The 8082
+ * fallback here only applies when this module is used outside a Playwright
+ * run.
+ *
+ * The probe hits /status and requires "packager-status:running" in the body —
+ * the same readiness signal scripts/dev-server.js uses — so a non-Metro
+ * service on the port can't produce a false positive.
  */
 export async function checkMetroAvailable(): Promise<boolean> {
   const port = process.env.METRO_PORT ?? "8082";
-  const url = `http://localhost:${port}/`;
+  const url = `http://localhost:${port}/status`;
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 2_000);
     try {
-      await fetch(url, { signal: controller.signal });
-      return true;
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok) return false;
+      const body = await res.text();
+      return body.includes("packager-status:running");
     } finally {
       clearTimeout(timer);
     }
   } catch {
     return false;
   }
+}
+
+/**
+ * True when this run is expected to have Metro available, so an unreachable
+ * Metro must FAIL the suite instead of silently skipping every gated spec:
+ *  - PLAYWRIGHT_WITH_METRO=true — Playwright itself starts Metro (webServer),
+ *    so "Metro unreachable" means the startup failed, a real error.
+ *  - METRO_REQUIRED=1 — explicit operator opt-in (e.g. CI with a pre-started
+ *    Metro workflow) that skipping is never acceptable.
+ */
+export function isMetroRequired(): boolean {
+  return (
+    process.env.PLAYWRIGHT_WITH_METRO === "true" ||
+    process.env.METRO_REQUIRED === "1"
+  );
+}
+
+/** Fails loudly (throw) when Metro is required but unreachable; otherwise
+ * prints a prominent warning so a skipped run can't be mistaken for a pass. */
+function handleMetroUnavailable(label: string): void {
+  const port = process.env.METRO_PORT ?? "8082";
+  const msg =
+    `Expo Metro dev server is NOT reachable on port ${port} — ` +
+    `every test in "${label}" will be SKIPPED, not run. ` +
+    `Start the Expo workflow (or run with PLAYWRIGHT_WITH_METRO=true), ` +
+    `or set METRO_PORT explicitly if Metro runs on a different port.`;
+  if (isMetroRequired()) {
+    throw new Error(
+      `[metro-guard] ${msg} (Metro was required for this run: ` +
+        `PLAYWRIGHT_WITH_METRO/METRO_REQUIRED is set, so skipping is treated as a failure.)`,
+    );
+  }
+  console.warn(
+    `\n${"!".repeat(72)}\n[metro-guard] WARNING: ${msg}\n${"!".repeat(72)}\n`,
+  );
 }
 
 /**
@@ -134,12 +181,18 @@ export function describeMetroOnly(
 
     test.beforeAll(async () => {
       metroAvailable = await checkMetroAvailable();
+      if (!metroAvailable) {
+        // Throws (failing the suite) when Metro was required for this run;
+        // otherwise prints a prominent warning so a fully-skipped run can't
+        // be mistaken for a green pass.
+        handleMetroUnavailable(label);
+      }
     });
 
     test.beforeEach(async ({}, testInfo) => {
       testInfo.skip(
         !metroAvailable,
-        "Expo Metro dev server not running — start Metro or set E2E_BASE_URL=http://localhost:8082",
+        `Expo Metro dev server not reachable on port ${metroPort} — start the Expo workflow or set METRO_PORT to the correct port`,
       );
     });
 

@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { execSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 
@@ -79,7 +80,43 @@ const playwrightCacheDir = path.join(__dirname, "../../.cache/ms-playwright");
 // artifacts/expense-tracker/vite.config.ts.
 const API_PORT = process.env.E2E_API_PORT ?? "8080";
 const WEB_PORT = process.env.E2E_WEB_PORT ?? "25762";
-const METRO_PORT = process.env.METRO_PORT ?? "8082";
+
+// Metro port resolution: an explicit METRO_PORT env var always wins. When it
+// is unset, probe localhost 8081-8099 for a live Metro (/status returning
+// "packager-status:running") because the Expo workflow starts Metro on the
+// platform-assigned PORT (e.g. 8099), not the historical default 8082. Without
+// discovery, every Metro-gated spec silently skips whenever the assigned port
+// drifts from the default — a green-but-empty run. Falls back to 8082 when no
+// Metro is running (e.g. PLAYWRIGHT_WITH_METRO=true will start one there).
+//
+// Discovery runs synchronously (execSync of a small probe script, ~1.5 s worst
+// case) because this config is evaluated before globalSetup and webServer, and
+// the resolved value must be baked into both. The result is written back to
+// process.env.METRO_PORT so test workers (which re-evaluate this config with
+// the env var already set) and e2e helpers/specs all agree on one port.
+function discoverMetroPort(): string {
+  if (process.env.METRO_PORT) return process.env.METRO_PORT;
+  try {
+    const out = execSync(
+      `node "${path.join(__dirname, "scripts", "find-metro-port.js")}"`,
+      { timeout: 20_000 },
+    )
+      .toString()
+      .trim();
+    if (/^\d+$/.test(out)) {
+      console.log(
+        `[playwright.config] Discovered running Metro dev server on port ${out}`,
+      );
+      return out;
+    }
+  } catch {
+    // Best-effort: discovery failure falls through to the default.
+  }
+  return "8082";
+}
+
+const METRO_PORT = discoverMetroPort();
+process.env.METRO_PORT = METRO_PORT;
 
 // When PLAYWRIGHT_WITH_METRO=true, Playwright will start the Expo Metro dev
 // server automatically before running tests.  This is used by the
