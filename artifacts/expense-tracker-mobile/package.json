@@ -48,6 +48,7 @@
   },
   "jest": {
     "preset": "jest-expo",
+    "globalSetup": "<rootDir>/jest.global-setup.js",
     "testMatch": [
       "**/__tests__/**/*.test.[jt]s?(x)"
     ],
