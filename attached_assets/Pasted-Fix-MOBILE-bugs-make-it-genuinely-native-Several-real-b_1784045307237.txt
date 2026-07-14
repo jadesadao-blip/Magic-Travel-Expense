@@ -1,0 +1,65 @@
+Fix MOBILE bugs + make it genuinely native. Several real 
+bugs are visible.
+
+━━━ BUG 1: "Failed to load data" on Trips ━━━
+The Trips screen shows "Failed to load data — An error 
+occurred while loading trips." Diagnose and fix.
+- Check the trips query: endpoint, auth token, params, 
+  error response.
+- Report the actual error from the network/console.
+
+━━━ BUG 2: Broken avatar (text spilling out of the circle) ━━━
+On the Profile screen the avatar shows the user's NAME text 
+overflowing outside the circle instead of a photo or 
+initials.
+- Show: the uploaded photo if any, otherwise clean INITIALS 
+  (e.g. "ທພ") centered inside the circle.
+- Clip to the circle (overflow hidden), correct font size. 
+  Never let the full name spill out.
+- Also implement avatar UPLOAD (tap photo to change) — 
+  currently it says "Tap the photo to change" but doesn't 
+  work.
+
+━━━ BUG 3: Missing icons ━━━
+Several icons don't render (the FAB is an empty circle, 
+card corner icons blank). Ensure the icon font loads and 
+every icon renders on all screens. No blank/empty icons.
+
+━━━ BUG 4: Visible web scrollbars ━━━
+Web-style scrollbars appear on the right of every screen — 
+a dead giveaway it's rendering as web.
+- Set showsVerticalScrollIndicator={false} and 
+  showsHorizontalScrollIndicator={false} on ALL 
+  ScrollViews/FlatLists.
+- Remove any web scrollbar CSS leaking through.
+
+━━━ FIX 5: Create Trip Plan screen is web-style ━━━
+The Create Trip Plan screen looks like a squeezed web form: 
+cramped fields, the "Create Trip" button is overlapped by 
+scrolling content, uppercase web-style labels.
+- Rebuild it as a native mobile form: proper spacing, 
+  native inputs/pickers, native date pickers, and a 
+  bottom-anchored (or sticky) primary button that is never 
+  overlapped.
+- No cramping, no cut-off, comfortable touch targets.
+
+━━━ FIX 6: Platform-specific sign-in ━━━
+- iOS: add "Sign in with Apple" (required by App Store when 
+  other SSO exists)
+- Android: Google sign-in + phone-number sign-in
+- Show the right buttons per platform (Platform.OS), styled 
+  per Apple/Google guidelines.
+
+━━━ FIX 7: Genuine native polish (all screens) ━━━
+- Native components + spacing, SafeAreaView, 44px+ touch 
+  targets
+- Smooth transitions / press feedback (Reanimated)
+- No web layouts, no overflow, nothing cut off
+- Keep dark + yellow (#eab308) brand
+
+VERIFY: load every screen — trips load without error, 
+avatar shows initials/photo inside the circle, all icons 
+render, no scrollbars, create-trip form is native, and the 
+right SSO buttons show per platform.
+
+Report each bug's root cause + fix.
