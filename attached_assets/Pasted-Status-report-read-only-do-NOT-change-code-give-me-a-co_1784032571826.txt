@@ -1,0 +1,95 @@
+Status report (read-only — do NOT change code): give me a 
+complete WEB vs MOBILE parity comparison. For every 
+feature, tell me if mobile matches web, lags behind, or is 
+missing entirely.
+
+Format each as a table row:
+Feature | Web | Mobile | Gap
+with ✅ Full | ⚠️ Partial | 🚫 Missing
+
+━━━ 1. AUTH & ONBOARDING ━━━
+- Sign in (email + password)
+- Sign up / self-register
+- Google / Apple SSO
+- Onboarding (name, department)
+- Pending-approval gate
+- Forgot password
+- Sign out
+- Session persistence
+
+━━━ 2. EMPLOYEE — TRIP ━━━
+- Trips list (search, filters, status chips)
+- Create trip (template, destination, dates, exchange rates)
+- Participants (add/edit, dropdown, external guest)
+- Trip detail (timeline, status history)
+- Edit / delete trip
+- Submit for approval
+
+━━━ 3. EMPLOYEE — EXPENSE ━━━
+- Record expense (with bill / no-bill)
+- Receipt upload + AI scan
+- Multi-traveller split (equal AND manual amounts)
+- Accommodation room occupants
+- Flight/visa split
+- Per-diem view (dedicated section?)
+- Edit / delete expense
+
+━━━ 4. EMPLOYEE — BUDGET & MONEY ━━━
+- Budget categories + sub-items
+- Category summary (planned vs actual, usage bar)
+- Advance cash / disbursements ledger
+- Exchange rates (edit)
+- Exchange log (money exchange in/out)
+- Trip ledger (multi-currency running balance)
+
+━━━ 5. APPROVAL / SETTLEMENT ━━━
+- Approve / reject (with reason)
+- Finance clear (payment method, bank ref)
+- Settlement summary
+
+━━━ 6. EXTERNAL USER ━━━
+- Create trip (simplified, cash brought, destination 
+  currency)
+- Activity/Expense modal (day, time slot, type, details, 
+  amount, photos)
+- Day sections + time-slot icons
+- Expense summary (tags, colored amount, recorded-by)
+- Plan sharing (VIEW/EDIT)
+- Profile (avatar, name)
+- Country flags / faded background
+
+━━━ 7. ADMIN / SUPER ADMIN ━━━
+- User management (create, edit role/level/status)
+- Employee levels
+- Per diem rates
+- Expense categories
+- Trip templates
+- System settings
+- Audit trail
+- Batch export
+
+━━━ 8. REPORTS ━━━
+- Excel export (single trip)
+- PDF export (single trip)
+- Batch export
+
+━━━ 9. NOTIFICATIONS ━━━
+- Notification bell (in-app)
+- Trip start / end reminders
+
+━━━ 10. SYSTEM / UI ━━━
+- Language toggle (Lao / English)
+- i18n coverage (any hardcoded strings that don't switch?)
+- Theme / branding consistency
+- Data source (same API endpoints? any mobile-lite subset?)
+
+━━━ SUMMARY ━━━
+At the end, list:
+A) Features on WEB but MISSING on mobile
+B) Features on MOBILE but missing on web
+C) Features that exist on both but BEHAVE DIFFERENTLY
+D) Any data inconsistency (mobile showing different 
+   numbers/fields than web)
+
+Be honest — don't claim parity where mobile is a 
+simplified version. Don't change anything.
