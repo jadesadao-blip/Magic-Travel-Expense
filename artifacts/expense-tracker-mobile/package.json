@@ -127,6 +127,7 @@
     "date-fns": "^3.6.0",
     "expo-file-system": "^56.0.8",
     "expo-sharing": "^56.0.18",
-    "lucide-react-native": "^1.17.0"
+    "lucide-react-native": "^1.17.0",
+    "@workspace/external": "workspace:*"
   }
 }

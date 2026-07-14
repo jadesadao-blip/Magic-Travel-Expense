@@ -9,26 +9,11 @@ import {
   TouchableOpacity,
 } from "react-native";
 import { useI18n } from "@/i18n";
+// Canonical department list shared with the web app (onboarding, settings,
+// admin users) via @workspace/external so the lists can never drift.
+import { DEPARTMENTS } from "@workspace/external";
 
-/**
- * The list of selectable departments, kept in lockstep with the web
- * onboarding form (`artifacts/expense-tracker/src/pages/onboarding.tsx`).
- * Shared by the Settings profile editor and the onboarding gate.
- */
-export const DEPARTMENTS = [
-  { value: "President Assistant", label: "President Assistant" },
-  { value: "Business Development", label: "Business Development" },
-  { value: "Construction 1", label: "Construction 1" },
-  { value: "HR and Administration", label: "HR and Administration" },
-  { value: "Corporate Affairs", label: "Corporate Affairs" },
-  { value: "Infrastructure & Digital Solutions", label: "Infrastructure & Digital Solutions" },
-  { value: "Finance", label: "Finance" },
-  { value: "Budgeting", label: "Budgeting" },
-  { value: "Accounting", label: "Accounting" },
-  { value: "Internal Audit", label: "Internal Audit" },
-  { value: "Legal", label: "Legal" },
-  { value: "Digital studio", label: "Digital studio" },
-];
+export { DEPARTMENTS };
 
 export function DepartmentPicker({
   value,

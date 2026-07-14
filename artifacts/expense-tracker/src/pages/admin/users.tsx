@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/dialog";
 // Special department value for non-employee outsiders; they carry no employee
 // level. Shared with onboarding.tsx and the API server via @workspace/external.
-import { EXTERNAL_DEPT } from "@workspace/external";
+import { EXTERNAL_DEPT, DEPARTMENTS } from "@workspace/external";
 
 interface EmployeeLevel {
   id: number;
@@ -174,21 +174,6 @@ async function patchUserFull(userId: number, body: EditUserPayload): Promise<Adm
 
 type PendingRole = Record<number, AssignableRole>;
 type PendingLevel = Record<number, number | null>;
-
-const DEPARTMENTS = [
-  { value: "President Assistant", label: "President Assistant" },
-  { value: "Business Development", label: "Business Development" },
-  { value: "Construction 1", label: "Construction 1" },
-  { value: "HR and Administration", label: "HR and Administration" },
-  { value: "Corporate Affairs", label: "Corporate Affairs" },
-  { value: "Infrastructure & Digital Solutions", label: "Infrastructure & Digital Solutions" },
-  { value: "Finance", label: "Finance" },
-  { value: "Budgeting", label: "Budgeting" },
-  { value: "Accounting", label: "Accounting" },
-  { value: "Internal Audit", label: "Internal Audit" },
-  { value: "Legal", label: "Legal" },
-  { value: "Digital studio", label: "Digital studio" },
-];
 
 const EMPTY_CREATE = { fullName: "", firstName: "", lastName: "", nickName: "", gender: "UNSPECIFIED" as Gender, email: "", password: "", role: "EMPLOYEE" as AssignableRole, employeeLevelId: null as number | null, department: "" };
 

@@ -12,6 +12,28 @@
  */
 export const EXTERNAL_DEPT = "ບຸກຄົນພາຍນອກ";
 
+/**
+ * The canonical list of selectable (internal) departments, shared by the web
+ * onboarding page, the settings page, the admin users page, and the mobile
+ * DepartmentPicker. Do NOT duplicate this array in app code — editing one
+ * copy while another drifts silently creates mismatched department values
+ * in the database.
+ */
+export const DEPARTMENTS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: "President Assistant", label: "President Assistant" },
+  { value: "Business Development", label: "Business Development" },
+  { value: "Construction 1", label: "Construction 1" },
+  { value: "HR and Administration", label: "HR and Administration" },
+  { value: "Corporate Affairs", label: "Corporate Affairs" },
+  { value: "Infrastructure & Digital Solutions", label: "Infrastructure & Digital Solutions" },
+  { value: "Finance", label: "Finance" },
+  { value: "Budgeting", label: "Budgeting" },
+  { value: "Accounting", label: "Accounting" },
+  { value: "Internal Audit", label: "Internal Audit" },
+  { value: "Legal", label: "Legal" },
+  { value: "Digital studio", label: "Digital studio" },
+];
+
 /** True when a department value marks the account as external. */
 export function isExternalDepartment(
   department: string | null | undefined,

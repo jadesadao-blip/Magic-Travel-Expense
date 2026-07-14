@@ -21,22 +21,7 @@ import { BadgeCheck, Briefcase, UserRound, ChevronLeft, ChevronRight } from "luc
 import { useI18n } from "@/i18n";
 // Department marker for external/personal accounts — shared with the API
 // server and admin/users.tsx via @workspace/external so it can never drift.
-import { EXTERNAL_DEPT } from "@workspace/external";
-
-const DEPARTMENTS = [
-  { value: "President Assistant", label: "President Assistant" },
-  { value: "Business Development", label: "Business Development" },
-  { value: "Construction 1", label: "Construction 1" },
-  { value: "HR and Administration", label: "HR and Administration" },
-  { value: "Corporate Affairs", label: "Corporate Affairs" },
-  { value: "Infrastructure & Digital Solutions", label: "Infrastructure & Digital Solutions" },
-  { value: "Finance", label: "Finance" },
-  { value: "Budgeting", label: "Budgeting" },
-  { value: "Accounting", label: "Accounting" },
-  { value: "Internal Audit", label: "Internal Audit" },
-  { value: "Legal", label: "Legal" },
-  { value: "Digital studio", label: "Digital studio" },
-];
+import { EXTERNAL_DEPT, DEPARTMENTS } from "@workspace/external";
 
 type AccountType = "EMPLOYEE" | "EXTERNAL";
 
