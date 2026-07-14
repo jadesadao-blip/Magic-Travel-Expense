@@ -1,0 +1,53 @@
+Fix MOBILE parity gaps with web, in priority order. 
+⛔ Don't break working features.
+
+━━━ FIX 1 (CRITICAL): Finance clearing on mobile ━━━
+Finance can VIEW settlement on mobile but cannot CLEAR — 
+they can't do their job. Add the clearing action like web:
+- Payment method (CASH / BANK_TRANSFER / SALARY_DEDUCTION)
+- Bank reference + notes, with the same validation as web
+- Clearing moves the trip to CLEARED
+
+━━━ FIX 2 (CRITICAL): Notification bell on mobile ━━━
+Mobile has NO notification bell — trip start/end reminders 
+are generated server-side but users can't see them on 
+mobile. Add:
+- A notification bell/badge in the mobile header
+- Notification list (unread badge, mark read, tap → open 
+  that trip)
+- Reuse the existing /api/notifications endpoints (already 
+  built for web)
+
+━━━ FIX 3 (CRITICAL): Multi-file receipt upload ━━━
+Mobile only supports ONE image; web supports up to 5 
+images + PDF. Bring mobile to parity:
+- Attach up to 5 files (camera / gallery / document picker)
+- Support PDF as well as images
+- Same storage/endpoint as web
+
+━━━ FIX 4: Sign up + Forgot password on mobile ━━━
+Mobile has no self-registration and no password reset — 
+users must go to web.
+- Add sign-up (email/password + the employee-vs-external 
+  onboarding choice)
+- Add "Forgot password?" (Clerk password reset)
+- Optionally Google/Apple SSO buttons
+
+━━━ FIX 5: Participant management in mobile trip creation ━━━
+Mobile can't add participants when creating a trip. Add:
+- Participant picker (internal users dropdown + external 
+  guest), matching web
+- Room/accommodation assignment as web does
+
+━━━ FIX 6: Per-category summary table on mobile ━━━
+Mobile only shows an overall budget-vs-spent card. Add the 
+per-category planned-vs-actual breakdown (with usage bars) 
+like web.
+
+━━━ BONUS: port MOBILE's manual split TO WEB ━━━
+Mobile has manual per-person amount split; web only does 
+equal split. Port the manual split to the web expense form 
+so both match.
+
+Report files changed per fix and confirm each works on the 
+relevant role.
