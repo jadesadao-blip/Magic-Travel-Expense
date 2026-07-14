@@ -99,7 +99,17 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   workers: 1,
-  reporter: [["list"]],
+  // server-health-reporter: watchdog that aborts the run (SIGINT) with a
+  // clear "SERVER DIED" verdict when a connection-refused failure coincides
+  // with the web/API server actually being down — one mid-run server crash
+  // must not produce dozens of cascading ERR_CONNECTION_REFUSED failures.
+  // The json reporter persists full results to a file so a run's verdict
+  // survives console-log truncation in long workflow runs.
+  reporter: [
+    ["list"],
+    ["json", { outputFile: "/tmp/e2e-expense-tracker-results.json" }],
+    ["./e2e/server-health-reporter.cjs"],
+  ],
   // globalSetup pre-builds the API server (esbuild) before Playwright starts
   // the webServer processes.  This separates the build phase from the serve
   // phase so that build failures surface as a clear setup error rather than a
@@ -125,7 +135,16 @@ export default defineConfig({
       // "Cannot find module dist/index.mjs". Building here (esbuild, ~3 s, and a
       // near no-op when dist/ is already warm) guarantees the entry exists
       // before `node dist/index.mjs` runs.
-      command: `NODE_ENV=development PORT=${API_PORT} pnpm --filter @workspace/api-server run dev`,
+      // The command is wrapped in a small restart loop: if the server process
+      // dies mid-run (OOM, unhandled crash), it is relaunched up to 3 times so
+      // one crash doesn't turn every remaining spec into an
+      // ERR_CONNECTION_REFUSED cascade. Playwright kills the whole process
+      // group at teardown, which terminates the loop as well.
+      command:
+        `bash -c 'for attempt in 1 2 3; do ` +
+        `NODE_ENV=development PORT=${API_PORT} pnpm --filter @workspace/api-server run dev; ` +
+        `code=$?; echo "[webServer] api-server exited (code $code, attempt $attempt) — restarting in 2s"; sleep 2; ` +
+        `done'`,
       url: `http://localhost:${API_PORT}/api/healthz`,
       reuseExistingServer: true,
       timeout: 60_000,
@@ -137,7 +156,12 @@ export default defineConfig({
       // VITE_API_PROXY_TARGET makes Vite forward /api and /storage requests to
       // the API server, so page.request.fetch('/api/...') works without needing
       // the Replit reverse-proxy (baseURL is http://localhost:PORT).
-      command: `PORT=${WEB_PORT} pnpm --filter @workspace/expense-tracker run dev`,
+      // Same restart-loop wrapper as the API server entry above.
+      command:
+        `bash -c 'for attempt in 1 2 3; do ` +
+        `PORT=${WEB_PORT} pnpm --filter @workspace/expense-tracker run dev; ` +
+        `code=$?; echo "[webServer] vite exited (code $code, attempt $attempt) — restarting in 2s"; sleep 2; ` +
+        `done'`,
       url: `http://localhost:${WEB_PORT}/`,
       reuseExistingServer: true,
       timeout: 60_000,
