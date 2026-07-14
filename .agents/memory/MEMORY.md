@@ -112,3 +112,4 @@
 - [Mobile e2e testid drift guard](mobile-e2e-testid-drift-guard.md) — BOTH artifacts' `pnpm check` now lint spec testIds vs app source (mobile spans mobile+web src; web indexes testId= prop too); allow-list dynamic ids.
 - [Signup PENDING e2e activation](signup-pending-e2e-activation.md) — PATCH /me no longer auto-activates signups; specs must admin-flip status ACTIVE via /admin/users/:id/status (broke mobile onboarding-gate + web fab-no-trips).
 - [travel-background spec broken by design](travel-background-spec-broken.md) — its DOM stamp can never survive page.goto full reloads; 4 deterministic failures are spec bugs, not app regressions.
+- [Shared e2e lint engines](shared-e2e-lint-engines.md) — Lao-literal & testid-drift guard engines live in scripts/lint-*-lib.mjs; fix parsers there, never in per-artifact wrappers.
