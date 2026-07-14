@@ -756,6 +756,46 @@ describe("PATCH /api/admin/users/:userId/role", () => {
     expect(state.updatedRoleValue).toEqual({ department: "Finance" });
   });
 
+  it("full-edit: allows re-sending the target's unchanged legacy department while editing an unrelated field", async () => {
+    state.requestingUser = { ...state.requestingUser, role: "SUPER_ADMIN" };
+    // The target's stored department was later renamed/removed from DEPARTMENTS.
+    state.adminCheckRows = [
+      makeUserRow({ id: 5, role: "EMPLOYEE", department: "Old Renamed Department" }),
+    ];
+    state.updatedUserRow = makeUserRow({
+      id: 5,
+      department: "Old Renamed Department",
+      position: "Senior Analyst",
+    });
+
+    // Admin UI re-sends the full profile payload, including the current department.
+    const res = await request(app).patch("/api/admin/users/5").send({
+      department: "Old Renamed Department",
+      position: "Senior Analyst",
+    });
+
+    expect(res.status).toBe(200);
+    expect(state.updatedRoleValue).toMatchObject({
+      department: "Old Renamed Department",
+      position: "Senior Analyst",
+    });
+  });
+
+  it("full-edit: returns 422 when switching TO a legacy department the target does not currently have", async () => {
+    state.requestingUser = { ...state.requestingUser, role: "SUPER_ADMIN" };
+    state.adminCheckRows = [
+      makeUserRow({ id: 5, role: "EMPLOYEE", department: "Finance" }),
+    ];
+
+    const res = await request(app)
+      .patch("/api/admin/users/5")
+      .send({ department: "Old Renamed Department" });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toMatch(/department/i);
+    expect(state.updatedRoleValue).toBeNull();
+  });
+
   // -------------------------------------------------------------------------
   // Department validation (POST /api/admin/users/create)
   // -------------------------------------------------------------------------

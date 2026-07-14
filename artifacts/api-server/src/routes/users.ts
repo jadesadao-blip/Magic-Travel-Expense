@@ -27,7 +27,7 @@ import {
 } from "../lib/messages";
 import { msg } from "../lib/locale";
 import { isExternalUser } from "../constants/external";
-import { isAllowedDepartment } from "@workspace/external";
+import { isAllowedDepartment, isAllowedDepartmentUpdate } from "@workspace/external";
 import { ObjectStorageService, ObjectNotFoundError, parseUploadOwnerId } from "../lib/objectStorage";
 
 function requireAdmin(req: Request, res: Response, next: NextFunction): void {
@@ -96,7 +96,13 @@ router.patch("/me", requireAuth, async (req: Request, res: Response): Promise<vo
 
   const { role: _ignoredRole, avatarUrl, ...rest } = parsed.data;
 
-  if (rest.department !== undefined && !isAllowedDepartment(rest.department)) {
+  // Allow re-saving the user's unchanged current department even if it was
+  // since renamed/removed from the shared DEPARTMENTS list, so legacy values
+  // can never block unrelated profile edits (client re-sends full payload).
+  if (
+    rest.department !== undefined &&
+    !isAllowedDepartmentUpdate(rest.department, req.appUser!.department)
+  ) {
     res.status(422).json({ error: "department must be one of the known departments" });
     return;
   }
@@ -927,14 +933,18 @@ router.patch(
       updateData.employeeLevelId = levelId;
     }
 
+    // Whether the (string) department value still needs validation against the
+    // target user's currently stored department — done after the target fetch
+    // below, so an unchanged legacy department (renamed/removed from the shared
+    // DEPARTMENTS list) can never 422 and block unrelated profile edits.
+    let departmentNeedsLegacyCheck = false;
     if (body.department !== undefined) {
       if (body.department !== null && typeof body.department !== "string") {
         res.status(400).json({ error: "department must be a string or null" });
         return;
       }
       if (typeof body.department === "string" && !isAllowedDepartment(body.department)) {
-        res.status(422).json({ error: "department must be one of the known departments" });
-        return;
+        departmentNeedsLegacyCheck = true;
       }
       updateData.department = body.department === null ? null : (body.department as string).trim() || null;
     }
@@ -962,11 +972,18 @@ router.patch(
 
     // Guard: don't allow demoting/deactivating the last admin via this route.
     const target = await db
-      .select({ id: usersTable.id, role: usersTable.role })
+      .select({ id: usersTable.id, role: usersTable.role, department: usersTable.department })
       .from(usersTable)
       .where(eq(usersTable.id, userId));
     if (target.length === 0) {
       res.status(404).json({ error: "User not found" });
+      return;
+    }
+    if (
+      departmentNeedsLegacyCheck &&
+      !isAllowedDepartmentUpdate(body.department as string, target[0].department)
+    ) {
+      res.status(422).json({ error: "department must be one of the known departments" });
       return;
     }
     const wasAdmin = target[0].role === "ADMIN" || target[0].role === "SUPER_ADMIN";

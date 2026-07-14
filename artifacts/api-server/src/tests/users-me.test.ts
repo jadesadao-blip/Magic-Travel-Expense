@@ -396,6 +396,44 @@ describe("PATCH /api/me", () => {
     expect(state.capturedUpdateValues).toBeNull();
   });
 
+  it("returns 200 when re-sending an unchanged legacy department while editing an unrelated field (full payload)", async () => {
+    // The user's stored department was later renamed/removed from DEPARTMENTS.
+    state.requestingUser = {
+      ...state.requestingUser,
+      department: "Old Renamed Department",
+    };
+    state.updatedUserRow = makeUserRow({
+      department: "Old Renamed Department",
+      phone: "+8562055551234",
+    });
+
+    // Clients re-send the full profile payload, including the current department.
+    const res = await request(app).patch("/api/me").send({
+      fullName: "Test User",
+      department: "Old Renamed Department",
+      position: "Analyst",
+      phone: "+8562055551234",
+    });
+
+    expect(res.status).toBe(200);
+    expect(state.capturedUpdateValues).toMatchObject({
+      department: "Old Renamed Department",
+      phone: "+8562055551234",
+    });
+  });
+
+  it("returns 422 when switching TO a legacy department the user does not currently have", async () => {
+    state.requestingUser = { ...state.requestingUser, department: "Finance" };
+
+    const res = await request(app)
+      .patch("/api/me")
+      .send({ department: "Old Renamed Department" });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toMatch(/department/i);
+    expect(state.capturedUpdateValues).toBeNull();
+  });
+
   it("returns 200 when department is a known department from the shared list", async () => {
     state.updatedUserRow = makeUserRow({ department: "Finance" });
 

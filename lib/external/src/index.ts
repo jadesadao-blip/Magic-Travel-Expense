@@ -49,6 +49,25 @@ export function isAllowedDepartment(
   return DEPARTMENTS.some((d) => d.value === trimmed);
 }
 
+/**
+ * True when a department update is acceptable for a specific user: either the
+ * new value passes isAllowedDepartment, OR it exactly matches (after trimming)
+ * the user's currently stored department. The second branch grandfathers
+ * legacy departments that were later renamed or removed from DEPARTMENTS, so a
+ * profile edit that re-sends the user's unchanged current department can never
+ * 422 and block unrelated updates. Switching TO a retired department from a
+ * different value is still rejected.
+ */
+export function isAllowedDepartmentUpdate(
+  department: string | null | undefined,
+  currentDepartment: string | null | undefined,
+): boolean {
+  if (isAllowedDepartment(department)) return true;
+  const trimmed = (department ?? "").trim();
+  const current = (currentDepartment ?? "").trim();
+  return trimmed !== "" && trimmed === current;
+}
+
 /** True when a department value marks the account as external. */
 export function isExternalDepartment(
   department: string | null | undefined,
