@@ -1,10 +1,8 @@
 ---
-name: travel-background-persistence spec broken by design
-description: The web e2e spec stamps a DOM node then navigates with page.goto(); a full reload can never preserve the stamp.
+name: travel-background-persistence spec — DOM stamps need SPA navigation
+description: DOM-stamp persistence checks must navigate client-side (click nav links); page.goto full reloads destroy the stamp by design.
 ---
 
-`artifacts/expense-tracker/e2e/travel-background-persistence.spec.ts` (4 tests) fails deterministically and is broken by design, not an app regression.
+**Rule:** Any e2e check that stamps a DOM node to prove a component is never re-mounted must perform all subsequent navigation client-side — click real nav links (`a[href="…"]:visible`) and `waitForURL` — never `page.goto`, which is a full document reload that rebuilds the DOM and destroys the stamp regardless of app behavior.
 
-**Why:** It stamps the TravelBackground container with `data-bg-stamp`, then navigates with `page.goto(route)`. `page.goto` is a full document reload — the entire DOM is rebuilt, so the stamped attribute is always gone regardless of whether TravelBackground stays mounted during SPA navigation. TravelBackground itself IS a single persistent node at the App root (outside the route ErrorBoundary), so the feature is fine.
-
-**How to apply:** Don't chase these 4 failures as an app bug. To fix the spec, navigation must be client-side (click real nav links, or drive wouter's history) so React keeps the document alive. Until then, treat these failures as pre-existing noise in full-suite runs.
+**How to apply:** Only the first page load may use `page.goto`. Wait for the nav link to be visible (it renders after the current-user query resolves) before clicking. Admin routes use AdminLayout sidebar anchors; employee routes use TopNav header anchors — both are wouter `<Link>`s rendering plain `<a>` tags, so `a[href="/x"]:visible` works for both.

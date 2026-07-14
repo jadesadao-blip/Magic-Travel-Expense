@@ -19,15 +19,20 @@ import { apiFetch, toIso } from "./helpers";
  *   We need two trips owned by users in *different* departments so we can
  *   assert the filter isolates each one.
  *
- *   1. Sign in as EMPLOYEE; set their department to "Dept-Engineering-{ts}";
- *      create trip B (owned by the employee).
- *   2. Sign in as ADMIN; set their department to "Dept-Finance-{ts}"; create
- *      trip A (owned by the admin).
+ *   The server validates departments against the canonical shared list
+ *   (@workspace/external DEPARTMENTS) and 422s anything else, so the two
+ *   owners must use two *different* canonical values (not free-text).
+ *
+ *   1. Sign in as EMPLOYEE; remember their current department, then set it to
+ *      "Digital studio"; create trip B (owned by the employee).
+ *   2. Sign in as ADMIN; remember their current department, then set it to
+ *      "Budgeting"; create trip A (owned by the admin).
  *   3. As ADMIN (canSeeAll) navigate to /trips and exercise the filter.
  *
- *   Cleanup: ADMIN deletes trip A (they own it).  Then we re-sign as EMPLOYEE
- *   and delete trip B (DELETE /trips/:id is owner-only; ADMIN cannot delete
- *   another user's trip — only SUPER_ADMIN can).
+ *   Cleanup: ADMIN deletes trip A (they own it) and restores their original
+ *   department.  Then we re-sign as EMPLOYEE, delete trip B (DELETE
+ *   /trips/:id is owner-only; ADMIN cannot delete another user's trip — only
+ *   SUPER_ADMIN can) and restore the employee's original department.
  *
  * Auth uses the backend-ticket path (signInAs) to bypass Clerk's
  * `needs_client_trust` guard in headless automation.
@@ -68,6 +73,19 @@ async function deleteTrip(
   await apiFetch(page, "DELETE", `/trips/${tripId}`);
 }
 
+async function getDepartment(
+  page: Parameters<typeof apiFetch>[0],
+): Promise<string> {
+  const res = await apiFetch<{ department?: string | null }>(
+    page,
+    "GET",
+    "/me",
+  );
+  if (res.status !== 200)
+    throw new Error(`GET /api/me failed (${res.status})`);
+  return res.json?.department ?? "";
+}
+
 async function setDepartment(
   page: Parameters<typeof apiFetch>[0],
   department: string,
@@ -88,11 +106,17 @@ test.describe("Trip list — department filter", () => {
     page,
   }) => {
     const ts = Date.now();
-    const adminDept    = `Dept-Finance-${ts}`;
-    const employeeDept = `Dept-Engineering-${ts}`;
+    // The server validates departments against the canonical shared list
+    // (@workspace/external DEPARTMENTS) and 422s anything else, so the two
+    // seeded owners must use real canonical values that differ from each
+    // other. The visibility assertions only reference the two seeded trip
+    // cards, so other users sharing these departments cannot break them.
+    const adminDept    = "Budgeting";
+    const employeeDept = "Digital studio";
 
     // ── Seed: employee trip ─────────────────────────────────────────────────
     await signInAs(page, EMPLOYEE_EMAIL);
+    const employeeOriginalDept = await getDepartment(page);
     await setDepartment(page, employeeDept);
     const employeeTripId = await seedTrip(
       page,
@@ -102,6 +126,7 @@ test.describe("Trip list — department filter", () => {
     // ── Seed: admin trip ────────────────────────────────────────────────────
     await signOut(page);
     await signInAs(page, ADMIN_EMAIL);
+    const adminOriginalDept = await getDepartment(page);
     await setDepartment(page, adminDept);
     const adminTripId = await seedTrip(page, `DeptFilter-Admin-${ts}`);
 
@@ -147,15 +172,17 @@ test.describe("Trip list — department filter", () => {
         page.getByTestId(`trip-card-${adminTripId}`),
       ).toBeHidden({ timeout: 5_000 });
     } finally {
-      // ── Cleanup: admin deletes their own trip ──────────────────────────────
+      // ── Cleanup: admin deletes their own trip & restores department ────────
       await deleteTrip(page, adminTripId);
+      await setDepartment(page, adminOriginalDept);
 
-      // ── Cleanup: employee deletes their own trip ───────────────────────────
+      // ── Cleanup: employee deletes their own trip & restores department ─────
       // DELETE /trips/:id is restricted to owner or SUPER_ADMIN.
       // Sign out of admin, then sign in as employee on the same page.
       await signOut(page);
       await signInAs(page, EMPLOYEE_EMAIL);
       await deleteTrip(page, employeeTripId);
+      await setDepartment(page, employeeOriginalDept);
     }
   });
 });

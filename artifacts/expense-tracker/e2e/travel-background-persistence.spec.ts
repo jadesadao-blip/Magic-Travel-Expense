@@ -8,18 +8,22 @@ import { signInAs } from "./session";
  * persistent DOM node at the App root level.
  *
  * Strategy:
- *   1. After sign-in, locate the background container (aria-hidden fixed div).
+ *   1. After sign-in, load ONE page with a full navigation, then locate the
+ *      background container (aria-hidden fixed div).
  *   2. Stamp it with a custom attribute `data-bg-stamp` using `page.evaluate`.
- *   3. Navigate to a different layout/route (employee → admin, or /dashboard → /admin/users).
+ *   3. Navigate to other routes by CLICKING real nav links so wouter performs
+ *      client-side (SPA) navigation. The document must stay alive — a
+ *      `page.goto` full reload would rebuild the DOM and destroy the stamp
+ *      regardless of whether the component stays mounted, which is why the
+ *      previous version of this spec failed deterministically.
  *   4. Assert the stamped attribute is still present on the background element.
  *
- * If TravelBackground is removed or re-mounted during navigation the stamp
+ * If TravelBackground is removed or re-mounted during SPA navigation the stamp
  * disappears and the test fails, which is the intended regression signal.
  *
  * Auth:
- *   magic.admin@example.com  — ADMIN role; can access both /dashboard (TopNav)
- *                               and /admin/users (AdminLayout sidebar).
- *   magic.employee@example.com — regular user; navigates within TopNavLayout.
+ *   magic.admin@example.com  — ADMIN role; uses AdminLayout (sidebar links).
+ *   magic.employee@example.com — regular user; uses TopNavLayout (header links).
  */
 
 const ADMIN_EMAIL = "magic.admin@example.com";
@@ -37,13 +41,13 @@ const EMPLOYEE_STATE = path.join(
 /** CSS selector that uniquely targets the TravelBackground container. */
 const BG_SELECTOR = 'div[aria-hidden="true"].fixed.inset-0';
 
+type Page = import("@playwright/test").Page;
+
 /**
  * Stamp the background element with a unique marker attribute so we can
  * verify later that the exact same DOM node is still present (not re-mounted).
  */
-async function stampBackground(
-  page: import("@playwright/test").Page,
-): Promise<boolean> {
+async function stampBackground(page: Page): Promise<boolean> {
   return page.evaluate((sel: string) => {
     const el = document.querySelector(sel);
     if (!el) return false;
@@ -56,18 +60,27 @@ async function stampBackground(
  * Return true if the background element is present **and** still carries the
  * stamp we applied before navigation (proving it was not re-mounted).
  */
-async function backgroundIsStamped(
-  page: import("@playwright/test").Page,
-): Promise<boolean> {
+async function backgroundIsStamped(page: Page): Promise<boolean> {
   return page.evaluate((sel: string) => {
     const el = document.querySelector(sel);
     return el?.getAttribute("data-bg-stamp") === "persist-check";
   }, BG_SELECTOR);
 }
 
+/**
+ * Perform a CLIENT-SIDE navigation by clicking the visible nav link that
+ * points at `href`. Never uses page.goto (full reload) after the initial
+ * page load — that would rebuild the document and invalidate the test.
+ */
+async function clickNav(page: Page, href: string): Promise<void> {
+  await page.locator(`a[href="${href}"]:visible`).first().click();
+  await page.waitForURL(`**${href}`, { timeout: 15_000 });
+  await page.waitForSelector("main, h1, table", { timeout: 15_000 });
+}
+
 // ─── Admin: employee view → admin view ────────────────────────────────────────
 
-test.describe("TravelBackground persistence — employee → admin layout switch", () => {
+test.describe("TravelBackground persistence — admin sidebar navigation", () => {
   test.use({ storageState: ADMIN_STATE });
 
   test.beforeAll(async ({ browser }) => {
@@ -80,49 +93,44 @@ test.describe("TravelBackground persistence — employee → admin layout switch
     await ctx.close();
   });
 
-  test("background container is present and not re-mounted when switching from /dashboard to /admin/users", async ({
+  test("background container is not re-mounted when navigating /dashboard → /admin/users", async ({
     page,
   }) => {
-    // Step 1: land on the employee/dashboard route
+    // Initial (and only) full-document load
     await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
-
-    // Wait until the background is rendered (it lives outside Clerk so it
-    // should be there immediately, but give the SPA a moment to hydrate).
     await expect(page.locator(BG_SELECTOR).first()).toBeAttached({
       timeout: 10_000,
     });
+    // Sidebar links render once the current user has loaded
+    await expect(
+      page.locator('a[href="/admin/users"]:visible').first(),
+    ).toBeVisible({ timeout: 15_000 });
 
-    // Step 2: stamp the background element
     const stamped = await stampBackground(page);
     expect(stamped, "Background element should be present on /dashboard").toBe(
       true,
     );
 
-    // Step 3: navigate to an admin route (different layout)
-    await page.goto("/admin/users", { waitUntil: "domcontentloaded" });
+    await clickNav(page, "/admin/users");
 
-    // Wait for the page to settle — the admin layout renders a table/list
-    await page.waitForSelector("h1, table, [role='table'], main", {
-      timeout: 15_000,
-    });
-
-    // Step 4: verify the stamp is still present (same DOM node, not re-mounted)
     const stillStamped = await backgroundIsStamped(page);
     expect(
       stillStamped,
-      "TravelBackground must remain mounted (same DOM node) after navigating to /admin/users. " +
+      "TravelBackground must remain mounted (same DOM node) after SPA-navigating to /admin/users. " +
         "If this fails, TravelBackground was removed or re-mounted during navigation.",
     ).toBe(true);
   });
 
-  test("background container is present and not re-mounted when switching from /admin/users back to /dashboard", async ({
+  test("background container is not re-mounted when navigating /admin/users → /dashboard", async ({
     page,
   }) => {
-    // Start from admin route
     await page.goto("/admin/users", { waitUntil: "domcontentloaded" });
     await expect(page.locator(BG_SELECTOR).first()).toBeAttached({
       timeout: 10_000,
     });
+    await expect(
+      page.locator('a[href="/dashboard"]:visible').first(),
+    ).toBeVisible({ timeout: 15_000 });
 
     const stamped = await stampBackground(page);
     expect(
@@ -130,45 +138,45 @@ test.describe("TravelBackground persistence — employee → admin layout switch
       "Background element should be present on /admin/users",
     ).toBe(true);
 
-    // Navigate back to the employee route
-    await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
-    await page.waitForSelector("main, h1", { timeout: 15_000 });
+    await clickNav(page, "/dashboard");
 
     const stillStamped = await backgroundIsStamped(page);
     expect(
       stillStamped,
-      "TravelBackground must remain mounted (same DOM node) after navigating back to /dashboard. " +
+      "TravelBackground must remain mounted (same DOM node) after SPA-navigating back to /dashboard. " +
         "If this fails, TravelBackground was removed or re-mounted during navigation.",
     ).toBe(true);
   });
 
-  test("background container survives multiple navigations across layouts", async ({
+  test("background container survives multiple SPA navigations", async ({
     page,
   }) => {
     await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
     await expect(page.locator(BG_SELECTOR).first()).toBeAttached({
       timeout: 10_000,
     });
+    await expect(
+      page.locator('a[href="/admin/users"]:visible').first(),
+    ).toBeVisible({ timeout: 15_000 });
 
     const stamped = await stampBackground(page);
     expect(stamped, "Background element should be present on /dashboard").toBe(
       true,
     );
 
-    // Navigate through several routes across both layouts
+    // Navigate through several routes via real sidebar links (SPA-only)
     for (const route of [
       "/admin/users",
       "/dashboard",
       "/trips",
       "/admin/users",
     ]) {
-      await page.goto(route, { waitUntil: "domcontentloaded" });
-      await page.waitForSelector("main, h1, table", { timeout: 15_000 });
+      await clickNav(page, route);
 
       const stillStamped = await backgroundIsStamped(page);
       expect(
         stillStamped,
-        `TravelBackground must remain mounted (same DOM node) after navigating to ${route}`,
+        `TravelBackground must remain mounted (same DOM node) after SPA-navigating to ${route}`,
       ).toBe(true);
     }
   });
@@ -189,13 +197,16 @@ test.describe("TravelBackground persistence — employee intra-layout navigation
     await ctx.close();
   });
 
-  test("background container is present and not re-mounted when navigating /dashboard → /trips → /settings", async ({
+  test("background container is not re-mounted when navigating /dashboard → /trips → /settings", async ({
     page,
   }) => {
     await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
     await expect(page.locator(BG_SELECTOR).first()).toBeAttached({
       timeout: 10_000,
     });
+    await expect(
+      page.locator('a[href="/trips"]:visible').first(),
+    ).toBeVisible({ timeout: 15_000 });
 
     const stamped = await stampBackground(page);
     expect(stamped, "Background element should be present on /dashboard").toBe(
@@ -203,13 +214,12 @@ test.describe("TravelBackground persistence — employee intra-layout navigation
     );
 
     for (const route of ["/trips", "/settings"]) {
-      await page.goto(route, { waitUntil: "domcontentloaded" });
-      await page.waitForSelector("main, h1", { timeout: 15_000 });
+      await clickNav(page, route);
 
       const stillStamped = await backgroundIsStamped(page);
       expect(
         stillStamped,
-        `TravelBackground must remain mounted (same DOM node) after navigating to ${route}`,
+        `TravelBackground must remain mounted (same DOM node) after SPA-navigating to ${route}`,
       ).toBe(true);
     }
   });
