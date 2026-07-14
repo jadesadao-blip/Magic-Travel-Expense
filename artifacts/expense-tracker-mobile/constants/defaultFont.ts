@@ -28,6 +28,13 @@ function applyDefaultFont(Component: unknown): void {
   if (typeof originalRender !== "function") return;
   c.render = function patchedRender(...args: unknown[]): React.ReactElement {
     const element = originalRender.apply(this, args);
+    // A nested <Text> (Text inside Text) renders as a raw DOM <span> on web:
+    // its style has already been flattened to a plain CSS object, so wrapping
+    // it in an array crashes react-dom ("Failed to set an indexed property
+    // [0] on 'CSSStyleDeclaration'"). Raw DOM elements inherit font-family
+    // from their styled parent via the normal CSS cascade, so leave them
+    // untouched.
+    if (typeof element.type === "string") return element;
     const props = element.props as { style?: unknown };
     return React.cloneElement(element, {
       style: [{ fontFamily: DEFAULT_FONT }, props.style],

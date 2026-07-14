@@ -1,10 +1,12 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, type Browser } from "@playwright/test";
+import * as path from "path";
+import * as os from "os";
 import {
   createTestUser,
   deleteTestUser,
   createSignInTicket,
 } from "./clerk-backend";
-import { signInWithTicket } from "./session";
+import { signInWithTicket, signInAs } from "./session";
 import { apiFetch } from "./helpers";
 import { t } from "./i18n";
 
@@ -21,17 +23,35 @@ import { t } from "./i18n";
  * New users are required to complete onboarding before the FAB is visible.
  * We bypass the UI form by calling PATCH /api/users/me directly via apiFetch
  * so the test doesn't depend on a fragile combobox interaction.
+ *
+ * Self-signups stay PENDING after onboarding until an admin approves them
+ * (there is no auto-activation), so after the profile PATCH an admin session
+ * flips the account to ACTIVE via PATCH /api/admin/users/:id/status before
+ * the dashboard (and its FAB) becomes reachable.
  */
+
+const ADMIN_EMAIL = "magic.admin@example.com";
+const ADMIN_STATE = path.join(os.tmpdir(), "fab-no-trips-admin-state.json");
 
 let testUserId: string;
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ browser }) => {
   const suffix = Date.now();
   testUserId = await createTestUser({
     email: `fab-no-trips-${suffix}@example.com`,
     firstName: "NoTrips",
     lastName: "TestUser",
   });
+
+  // Save an admin session once; each test reuses it to activate the
+  // freshly-onboarded account (self-signups stay PENDING until approved).
+  const adminCtx = await browser.newContext({
+    storageState: { cookies: [], origins: [] },
+  });
+  const adminPage = await adminCtx.newPage();
+  await signInAs(adminPage, ADMIN_EMAIL);
+  await adminCtx.storageState({ path: ADMIN_STATE });
+  await adminCtx.close();
 });
 
 test.afterAll(async () => {
@@ -40,11 +60,32 @@ test.afterAll(async () => {
   }
 });
 
+/** Flip the test user's status to ACTIVE via the admin API. */
+async function activateUser(browser: Browser, dbUserId: number) {
+  const adminCtx = await browser.newContext({ storageState: ADMIN_STATE });
+  try {
+    const adminPage = await adminCtx.newPage();
+    const res = await apiFetch<{ status: string }>(
+      adminPage,
+      "PATCH",
+      `/admin/users/${dbUserId}/status`,
+      { status: "ACTIVE" },
+    );
+    expect(res.status, "Admin activation should return 200").toBe(200);
+    expect(res.json!.status, "Returned status should be ACTIVE").toBe(
+      "ACTIVE",
+    );
+  } finally {
+    await adminCtx.close();
+  }
+}
+
 /**
- * Sign in as the test user and complete onboarding via API so the app
- * routes to /dashboard where the FAB is visible.
+ * Sign in as the test user, complete onboarding via API, and have an admin
+ * activate the account so the app routes to /dashboard where the FAB is
+ * visible.
  */
-async function signInAndReachDashboard(page: Page) {
+async function signInAndReachDashboard(page: Page, browser: Browser) {
   const ticket = await createSignInTicket(testUserId);
   await signInWithTicket(page, ticket);
 
@@ -65,6 +106,13 @@ async function signInAndReachDashboard(page: Page) {
   // 200 = updated, 201 = created; both are success.
   expect([200, 201]).toContain(res.status);
 
+  // The account stays PENDING after onboarding — an admin must approve it
+  // before the dashboard is reachable. Discover the DB id from the user's own
+  // GET /me (the admin list hides @example.com accounts) and activate it.
+  const me = await apiFetch<{ id: number }>(page, "GET", "/me");
+  expect(me.status, "GET /me should succeed for the test user").toBe(200);
+  await activateUser(browser, me.json!.id);
+
   // Navigate explicitly to /dashboard now that the user is ACTIVE.
   // We use goto (not reload) because the initial goto above may have redirected
   // to /onboarding (new users with no department trigger needsOnboarding).
@@ -75,8 +123,9 @@ async function signInAndReachDashboard(page: Page) {
 
 test("FAB with zero trips shows in-place dialog instead of redirecting", async ({
   page,
+  browser,
 }) => {
-  await signInAndReachDashboard(page);
+  await signInAndReachDashboard(page, browser);
 
   const fab = page.getByTestId("fab-add-expense-global");
   await expect(fab).toBeVisible({ timeout: 15_000 });
@@ -91,8 +140,9 @@ test("FAB with zero trips shows in-place dialog instead of redirecting", async (
 
 test("cancel button on no-trips dialog closes it without navigating", async ({
   page,
+  browser,
 }) => {
-  await signInAndReachDashboard(page);
+  await signInAndReachDashboard(page, browser);
 
   const fab = page.getByTestId("fab-add-expense-global");
   await expect(fab).toBeVisible({ timeout: 15_000 });
@@ -106,8 +156,8 @@ test("cancel button on no-trips dialog closes it without navigating", async ({
   expect(page.url()).toBe(urlBefore);
 });
 
-test("no-trips dialog CTA navigates to /trips/new", async ({ page }) => {
-  await signInAndReachDashboard(page);
+test("no-trips dialog CTA navigates to /trips/new", async ({ page, browser }) => {
+  await signInAndReachDashboard(page, browser);
 
   const fab = page.getByTestId("fab-add-expense-global");
   await expect(fab).toBeVisible({ timeout: 15_000 });

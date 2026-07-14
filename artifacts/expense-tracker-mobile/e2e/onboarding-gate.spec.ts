@@ -24,9 +24,13 @@ import { t } from "./i18n";
  *    API — the real new-employee starting state.
  * 3. The gate renders: title, the full-name input, the department trigger, and
  *    the save button.
- * 4. Submitting a valid name + department calls PATCH /me, which auto-activates
- *    the PENDING account; `needsOnboarding` flips false, the layout drops the
- *    user into the tabs, and the trips screen filter chip becomes visible.
+ * 4. Submitting a valid name + department calls PATCH /me, which completes the
+ *    profile but does NOT activate the account — self-signups stay PENDING
+ *    until an admin approves them. `needsOnboarding` flips false, but the
+ *    layout now holds the user on the PendingApprovalGate instead of the tabs.
+ * 5. An admin flips the account to ACTIVE via the admin API; tapping "Check
+ *    status" refetches GET /me and the layout drops the user into the tabs
+ *    (the trips screen filter chip becomes visible).
  *
  * ## Why a dedicated user
  * The spec rewrites the account's name/department and toggles its status, so it
@@ -151,8 +155,8 @@ describeMetroOnly(
      * Put the account into the incomplete-profile state that trips the gate:
      * placeholder name + empty department. Writing the placeholder as fullName
      * satisfies the PATCH /me `min(1)` rule while still counting as "missing"
-     * for `needsOnboarding`. An empty department (allowed by the schema) never
-     * auto-activates, so the account stays whatever status it was set to.
+     * for `needsOnboarding`. PATCH /me never changes the account's status, so
+     * it stays whatever the admin API set it to.
      */
     async function resetToIncompleteProfile(): Promise<void> {
       await apiPatch(ctx.token, "/api/me", {
@@ -219,7 +223,7 @@ describeMetroOnly(
       });
     });
 
-    test("submitting a valid name + department completes onboarding and lands in the tabs", async ({
+    test("submitting a valid name + department lands on the pending gate, then reaches the tabs after admin approval", async ({
       page,
     }) => {
       await resetToIncompleteProfile();
@@ -243,9 +247,25 @@ describeMetroOnly(
       await page.getByTestId("department-trigger").click();
       await page.getByText(SUBMITTED_DEPARTMENT, { exact: true }).click();
 
-      // Submit → PATCH /me auto-activates the PENDING account; the layout drops
-      // the user into the tabs, so the trips screen filter chip becomes visible.
+      // Submit → PATCH /me completes the profile but the account STAYS
+      // PENDING (self-signups need admin approval); the layout must hold the
+      // user on the PendingApprovalGate, not drop them into the tabs.
       await page.getByTestId("onboarding-save-btn").click();
+
+      await expect(page.getByText(t.pending.title).first()).toBeVisible({
+        timeout: 20_000,
+      });
+      const checkBtn = page.getByTestId("pending-check-status-btn");
+      await expect(checkBtn).toBeVisible({ timeout: 10_000 });
+      // The tabs must NOT leak through while the account is still PENDING.
+      await expect(page.getByTestId("filter-chip-all")).toHaveCount(0);
+
+      // Admin approves the account while the gate is on screen.
+      await setStatus("ACTIVE");
+
+      // Re-checking refetches GET /me (now ACTIVE); the layout drops the user
+      // into the tabs, so the trips screen filter chip becomes visible.
+      await checkBtn.click();
 
       await expect(page.getByTestId("filter-chip-all")).toBeVisible({
         timeout: 20_000,

@@ -37,6 +37,23 @@ Lao composes to a non-serif width, and read `document.getElementById("app-web-fo
 for the injected faces (`document.fonts.check('16px "Feather"')` alone gives
 false positives).
 
+# Nested Text crashes the web patch
+
+A `<Text>` nested inside another `<Text>` renders as a **raw DOM `<span>`** on
+react-native-web — its style is already flattened to a plain CSS object. The
+`patchedRender` in `defaultFont.ts` used to wrap every returned element's style
+in an array, which react-dom rejects on raw DOM nodes ("Failed to set an
+indexed property [0] on 'CSSStyleDeclaration'") → full ErrorBoundary crash of
+whatever screen contains the nested Text (this took down the OnboardingGate
+step-2 form).
+
+**Fix:** `patchedRender` now returns elements with a string `type` untouched —
+raw DOM spans inherit font-family from their styled parent via the normal CSS
+cascade, so no wrapping is needed.
+**How to apply:** any future render-patching of RN components must skip
+string-typed (raw DOM) elements; verify nested-Text screens on the Metro web
+bundle, not just native.
+
 # Metro CI mode does not hot-reload
 
 The expo workflow runs Metro with `CI=true` → "reloads are disabled". Editing

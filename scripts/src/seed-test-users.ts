@@ -82,10 +82,12 @@ const TEST_USERS = [
     // COMPLETE profile so it is clean by default and never trips other suites;
     // the spec resets it at runtime to an INCOMPLETE profile (placeholder name
     // + empty department) and flips its status to PENDING via the admin API to
-    // exercise the OnboardingGate, then submits a real name + department to
-    // verify PATCH /me auto-activates the account and lands the user in the
-    // tabs. Kept separate from magic.employee/magic.pending so the profile +
-    // status toggling never corrupts other suites.
+    // exercise the OnboardingGate, then submits a real name + department and
+    // verifies the account STAYS PENDING on the approval gate (PATCH /me no
+    // longer auto-activates) until an admin flips it ACTIVE, at which point
+    // the user reaches the tabs. Kept separate from magic.employee/
+    // magic.pending so the profile + status toggling never corrupts other
+    // suites.
     email: "magic.onboarding@example.com",
     firstName: "ທົດສອບ",
     lastName: "ລົງທະບຽນ",
