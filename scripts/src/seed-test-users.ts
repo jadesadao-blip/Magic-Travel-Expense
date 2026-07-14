@@ -95,6 +95,24 @@ const TEST_USERS = [
     department: "HR and Administration",
   },
   {
+    // Dedicated user for the mobile personal-signup e2e spec
+    // (artifacts/expense-tracker-mobile/e2e/onboarding-personal-signup.spec.ts).
+    // Seeded with a COMPLETE EMPLOYEE profile so it is clean by default; the
+    // spec resets it at runtime to an INCOMPLETE profile, chooses the
+    // "Personal" account type in the onboarding gate (which flips the account
+    // external via department = EXTERNAL_DEPT), and verifies the app lands in
+    // the external (activities) home instead of the employee tabs. The spec
+    // restores the employee department + ACTIVE status in afterAll. Kept
+    // separate from magic.onboarding (owned by the employee-path mobile
+    // onboarding spec) because this spec flips the account external, which
+    // would corrupt the employee-path suite if they shared a user.
+    email: "magic.personalsignup@example.com",
+    firstName: "ທົດສອບ",
+    lastName: "ບຸກຄົນສ່ວນຕົວ",
+    role: "EMPLOYEE" as const,
+    department: "HR and Administration",
+  },
+  {
     // Dedicated user for the WEB signup→onboarding→pending-approval e2e spec
     // (artifacts/expense-tracker/e2e/signup-onboarding-pending.spec.ts). Seeded
     // with a COMPLETE profile so it is clean by default; the spec resets it at
