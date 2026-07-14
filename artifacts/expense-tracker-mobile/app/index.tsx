@@ -1,4 +1,4 @@
-import { useAuth, useClerk, useSignIn } from "@clerk/expo";
+import { useAuth, useClerk, useSignIn, useSignUp } from "@clerk/expo";
 import { Redirect, useRouter, type Href } from "expo-router";
 
 import {
@@ -32,14 +32,21 @@ export default function Index() {
   const { isSignedIn, isLoaded } = useAuth();
   const { client, setActive } = useClerk();
   const { signIn, fetchStatus } = useSignIn();
+  const { signUp } = useSignUp();
   const router = useRouter();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
+  const [newPassword, setNewPassword] = useState("");
   const [signInError, setSignInError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [needsCode, setNeedsCode] = useState(false);
+  // Which auth screen is showing: sign-in (default), sign-up (+ email code
+  // verification), or forgot-password (send code, then code + new password).
+  const [view, setView] = useState<
+    "signIn" | "signUp" | "signUpVerify" | "forgot" | "forgotVerify"
+  >("signIn");
 
   const [activeRole, setActiveRole] = useState<string | null>(null);
   const [devLoading, setDevLoading] = useState<string | null>(null);
@@ -148,8 +155,124 @@ export default function Index() {
   function resetToSignIn() {
     setNeedsCode(false);
     setCode("");
+    setNewPassword("");
     setSignInError(null);
+    setView("signIn");
     signIn.reset?.();
+  }
+
+  function switchView(next: typeof view) {
+    setSignInError(null);
+    setCode("");
+    setNewPassword("");
+    setView(next);
+  }
+
+  async function handleSignUp() {
+    if (submitting || !signUp || !email.trim() || !password) return;
+    setSignInError(null);
+    setSubmitting(true);
+    try {
+      const { error } = await signUp.password({
+        emailAddress: email.trim(),
+        password,
+      });
+      if (error) {
+        setSignInError(landing.signUpError);
+        return;
+      }
+      if (signUp.status === "complete") {
+        await signUp.finalize({
+          navigate: () => router.replace("/(home)/(tabs)" as Href),
+        });
+      } else {
+        // Email verification required before the account is created.
+        await signUp.verifications.sendEmailCode();
+        setView("signUpVerify");
+      }
+    } catch {
+      setSignInError(landing.signUpError);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleSignUpVerify() {
+    if (submitting || !signUp || !code.trim()) return;
+    setSignInError(null);
+    setSubmitting(true);
+    try {
+      const { error } = await signUp.verifications.verifyEmailCode({
+        code: code.trim(),
+      });
+      if (error || signUp.status !== "complete") {
+        setSignInError(landing.signUpError);
+        return;
+      }
+      await signUp.finalize({
+        navigate: () => router.replace("/(home)/(tabs)" as Href),
+      });
+    } catch {
+      setSignInError(landing.signUpError);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleForgotSendCode() {
+    if (submitting || !email.trim()) return;
+    setSignInError(null);
+    setSubmitting(true);
+    try {
+      const { error: createError } = await signIn.create({
+        identifier: email.trim(),
+      });
+      if (createError) {
+        setSignInError(landing.forgotError);
+        return;
+      }
+      const { error } = await signIn.resetPasswordEmailCode.sendCode();
+      if (error) {
+        setSignInError(landing.forgotError);
+        return;
+      }
+      setView("forgotVerify");
+    } catch {
+      setSignInError(landing.forgotError);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleResetPassword() {
+    if (submitting || !code.trim() || !newPassword) return;
+    setSignInError(null);
+    setSubmitting(true);
+    try {
+      const { error: verifyError } =
+        await signIn.resetPasswordEmailCode.verifyCode({ code: code.trim() });
+      if (verifyError) {
+        setSignInError(landing.resetPasswordError);
+        return;
+      }
+      const { error } = await signIn.resetPasswordEmailCode.submitPassword({
+        password: newPassword,
+        signOutOfOtherSessions: true,
+      });
+      if (error) {
+        setSignInError(landing.resetPasswordError);
+        return;
+      }
+      if (signIn.status === "complete") {
+        await finalizeSignIn();
+      } else {
+        resetToSignIn();
+      }
+    } catch {
+      setSignInError(landing.resetPasswordError);
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   async function handleDevLogin(role: string) {
@@ -264,7 +387,7 @@ export default function Index() {
                   </View>
                 </View>
               </>
-            ) : (
+            ) : view === "signIn" ? (
               <>
                 <Text style={s.subtitle} testID="landing-subtitle">
                   {landing.subtitle}
@@ -320,6 +443,264 @@ export default function Index() {
                       <Text style={s.signInText}>{landing.signIn}</Text>
                     )}
                   </Pressable>
+
+                  <View style={s.secondaryRow}>
+                    <Pressable
+                      onPress={() => switchView("forgot")}
+                      hitSlop={8}
+                      testID="forgot-password-link"
+                    >
+                      <Text style={s.secondaryLink}>{landing.forgotLink}</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => switchView("signUp")}
+                      hitSlop={8}
+                      testID="sign-up-link"
+                    >
+                      <Text style={s.secondaryLink}>{landing.signUpLink}</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              </>
+            ) : view === "signUp" ? (
+              <>
+                <Text style={s.subtitle}>{landing.signUpTitle}</Text>
+                <View style={s.form}>
+                  <Text style={s.label}>{landing.email}</Text>
+                  <TextInput
+                    style={s.input}
+                    value={email}
+                    onChangeText={setEmail}
+                    placeholder={landing.emailPlaceholder}
+                    placeholderTextColor={colors.mutedForeground}
+                    autoCapitalize="none"
+                    autoComplete="email"
+                    keyboardType="email-address"
+                    testID="signup-email-input"
+                  />
+
+                  <Text style={s.label}>{landing.password}</Text>
+                  <TextInput
+                    style={s.input}
+                    value={password}
+                    onChangeText={setPassword}
+                    placeholder={landing.passwordPlaceholder}
+                    placeholderTextColor={colors.mutedForeground}
+                    secureTextEntry
+                    autoComplete="new-password"
+                    onSubmitEditing={handleSignUp}
+                    testID="signup-password-input"
+                  />
+
+                  {signInError ? (
+                    <Text style={s.formError} testID="sign-in-error">
+                      {signInError}
+                    </Text>
+                  ) : null}
+
+                  <Pressable
+                    style={({ pressed }) => [
+                      s.signInButton,
+                      (busy || !email.trim() || !password) &&
+                        s.signInButtonDisabled,
+                      pressed && s.signInButtonPressed,
+                    ]}
+                    onPress={handleSignUp}
+                    disabled={busy || !email.trim() || !password}
+                    testID="sign-up-button"
+                  >
+                    {busy ? (
+                      <ActivityIndicator color={colors.primaryForeground} />
+                    ) : (
+                      <Text style={s.signInText}>{landing.signUpButton}</Text>
+                    )}
+                  </Pressable>
+
+                  <View style={s.secondaryRow}>
+                    <Pressable
+                      onPress={() => switchView("signIn")}
+                      hitSlop={8}
+                      testID="back-to-sign-in-link"
+                    >
+                      <Text style={s.secondaryLink}>{landing.signInLink}</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              </>
+            ) : view === "signUpVerify" ? (
+              <>
+                <Text style={s.subtitle}>{landing.verifyHint}</Text>
+                <View style={s.form}>
+                  <Text style={s.label}>{landing.verifyTitle}</Text>
+                  <TextInput
+                    style={s.input}
+                    value={code}
+                    onChangeText={setCode}
+                    placeholder={landing.verifyPlaceholder}
+                    placeholderTextColor={colors.mutedForeground}
+                    keyboardType="number-pad"
+                    autoFocus
+                    testID="signup-verify-code-input"
+                  />
+
+                  {signInError ? (
+                    <Text style={s.formError} testID="sign-in-error">
+                      {signInError}
+                    </Text>
+                  ) : null}
+
+                  <Pressable
+                    style={({ pressed }) => [
+                      s.signInButton,
+                      (busy || !code.trim()) && s.signInButtonDisabled,
+                      pressed && s.signInButtonPressed,
+                    ]}
+                    onPress={handleSignUpVerify}
+                    disabled={busy || !code.trim()}
+                    testID="signup-verify-button"
+                  >
+                    {busy ? (
+                      <ActivityIndicator color={colors.primaryForeground} />
+                    ) : (
+                      <Text style={s.signInText}>{landing.verifyButton}</Text>
+                    )}
+                  </Pressable>
+
+                  <View style={s.secondaryRow}>
+                    <Pressable
+                      onPress={() => signUp?.verifications.sendEmailCode()}
+                      disabled={busy}
+                      hitSlop={8}
+                    >
+                      <Text style={s.secondaryLink}>{landing.resendCode}</Text>
+                    </Pressable>
+                    <Pressable onPress={resetToSignIn} hitSlop={8}>
+                      <Text style={s.secondaryLink}>{landing.startOver}</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              </>
+            ) : view === "forgot" ? (
+              <>
+                <Text style={s.subtitle}>{landing.forgotHint}</Text>
+                <View style={s.form}>
+                  <Text style={s.label}>{landing.forgotTitle}</Text>
+                  <TextInput
+                    style={s.input}
+                    value={email}
+                    onChangeText={setEmail}
+                    placeholder={landing.emailPlaceholder}
+                    placeholderTextColor={colors.mutedForeground}
+                    autoCapitalize="none"
+                    autoComplete="email"
+                    keyboardType="email-address"
+                    onSubmitEditing={handleForgotSendCode}
+                    testID="forgot-email-input"
+                  />
+
+                  {signInError ? (
+                    <Text style={s.formError} testID="sign-in-error">
+                      {signInError}
+                    </Text>
+                  ) : null}
+
+                  <Pressable
+                    style={({ pressed }) => [
+                      s.signInButton,
+                      (busy || !email.trim()) && s.signInButtonDisabled,
+                      pressed && s.signInButtonPressed,
+                    ]}
+                    onPress={handleForgotSendCode}
+                    disabled={busy || !email.trim()}
+                    testID="forgot-send-code-button"
+                  >
+                    {busy ? (
+                      <ActivityIndicator color={colors.primaryForeground} />
+                    ) : (
+                      <Text style={s.signInText}>
+                        {landing.forgotSendButton}
+                      </Text>
+                    )}
+                  </Pressable>
+
+                  <View style={s.secondaryRow}>
+                    <Pressable
+                      onPress={resetToSignIn}
+                      hitSlop={8}
+                      testID="back-to-sign-in-link"
+                    >
+                      <Text style={s.secondaryLink}>{landing.signInLink}</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              </>
+            ) : (
+              <>
+                <Text style={s.subtitle}>{landing.verifyHint}</Text>
+                <View style={s.form}>
+                  <Text style={s.label}>{landing.verifyTitle}</Text>
+                  <TextInput
+                    style={s.input}
+                    value={code}
+                    onChangeText={setCode}
+                    placeholder={landing.verifyPlaceholder}
+                    placeholderTextColor={colors.mutedForeground}
+                    keyboardType="number-pad"
+                    autoFocus
+                    testID="forgot-verify-code-input"
+                  />
+
+                  <Text style={s.label}>{landing.newPasswordLabel}</Text>
+                  <TextInput
+                    style={s.input}
+                    value={newPassword}
+                    onChangeText={setNewPassword}
+                    placeholder={landing.newPasswordPlaceholder}
+                    placeholderTextColor={colors.mutedForeground}
+                    secureTextEntry
+                    autoComplete="new-password"
+                    onSubmitEditing={handleResetPassword}
+                    testID="forgot-new-password-input"
+                  />
+
+                  {signInError ? (
+                    <Text style={s.formError} testID="sign-in-error">
+                      {signInError}
+                    </Text>
+                  ) : null}
+
+                  <Pressable
+                    style={({ pressed }) => [
+                      s.signInButton,
+                      (busy || !code.trim() || !newPassword) &&
+                        s.signInButtonDisabled,
+                      pressed && s.signInButtonPressed,
+                    ]}
+                    onPress={handleResetPassword}
+                    disabled={busy || !code.trim() || !newPassword}
+                    testID="reset-password-button"
+                  >
+                    {busy ? (
+                      <ActivityIndicator color={colors.primaryForeground} />
+                    ) : (
+                      <Text style={s.signInText}>
+                        {landing.resetPasswordButton}
+                      </Text>
+                    )}
+                  </Pressable>
+
+                  <View style={s.secondaryRow}>
+                    <Pressable
+                      onPress={() => signIn.resetPasswordEmailCode.sendCode()}
+                      disabled={busy}
+                      hitSlop={8}
+                    >
+                      <Text style={s.secondaryLink}>{landing.resendCode}</Text>
+                    </Pressable>
+                    <Pressable onPress={resetToSignIn} hitSlop={8}>
+                      <Text style={s.secondaryLink}>{landing.startOver}</Text>
+                    </Pressable>
+                  </View>
                 </View>
               </>
             )}

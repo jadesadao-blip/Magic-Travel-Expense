@@ -24,6 +24,7 @@ import { perDiemLo, perDiemEn } from "./perDiem";
 import { ledgerLo, ledgerEn } from "./ledger";
 import { onboardingLo, onboardingEn } from "./onboarding";
 import { pendingLo, pendingEn } from "./pending";
+import { notificationsLo, notificationsEn } from "./notifications";
 
 /** Supported locales — Lao is the default. */
 export type Locale = "lo" | "en";
@@ -56,6 +57,7 @@ export const strings = {
     ledger: ledgerLo,
     onboarding: onboardingLo,
     pending: pendingLo,
+    notifications: notificationsLo,
   },
   en: {
     landing: landingEn,
@@ -74,6 +76,7 @@ export const strings = {
     ledger: ledgerEn,
     onboarding: onboardingEn,
     pending: pendingEn,
+    notifications: notificationsEn,
   },
 } as const;
 
@@ -98,3 +101,4 @@ export { perDiem } from "./perDiem";
 export { ledger } from "./ledger";
 export { onboarding } from "./onboarding";
 export { pending } from "./pending";
+export { notifications } from "./notifications";

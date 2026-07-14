@@ -18,7 +18,7 @@ export function calculateSplit(
   if (!occupants || occupants.length === 0) return [];
 
   if (splitMethod === "CUSTOM" && customSplitDetails && customSplitDetails.length > 0) {
-    return customSplitDetails;
+    return validateCustomSplit(totalAmountLak, occupants, customSplitDetails);
   }
 
   if (splitMethod === "EQUAL") {
@@ -26,6 +26,63 @@ export function calculateSplit(
   }
 
   return splitProportional(totalAmountLak, occupants, tripParticipants);
+}
+
+export class InvalidCustomSplitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "InvalidCustomSplitError";
+  }
+}
+
+/**
+ * A CUSTOM split payload comes straight from the client, so it must be
+ * reconciled against the occupant list and the expense total before it is
+ * persisted verbatim:
+ *  - every detail row must map 1:1 onto a selected occupant (by userId when
+ *    present, otherwise by userName), and
+ *  - the allocated amounts must sum to the expense total (small rounding
+ *    tolerance since per-person amounts are rounded to 2 decimals).
+ */
+function validateCustomSplit(
+  totalAmountLak: number,
+  occupants: Occupant[],
+  details: SplitDetail[],
+): SplitDetail[] {
+  if (details.length !== occupants.length) {
+    throw new InvalidCustomSplitError(
+      `custom split has ${details.length} rows for ${occupants.length} occupants`,
+    );
+  }
+  const remaining = [...details];
+  for (const occ of occupants) {
+    const idx = remaining.findIndex((d) =>
+      occ.userId != null && d.userId != null
+        ? d.userId === occ.userId
+        : d.userId == null && occ.userId == null && d.userName === occ.userName,
+    );
+    if (idx === -1) {
+      throw new InvalidCustomSplitError(
+        `custom split is missing a row for occupant "${occ.userName}"`,
+      );
+    }
+    remaining.splice(idx, 1);
+  }
+  for (const d of details) {
+    if (!Number.isFinite(d.allocatedAmountLak) || d.allocatedAmountLak < 0) {
+      throw new InvalidCustomSplitError(
+        `custom split has an invalid amount for "${d.userName}"`,
+      );
+    }
+  }
+  const sum = details.reduce((acc, d) => acc + d.allocatedAmountLak, 0);
+  const tolerance = Math.max(1, occupants.length * 0.01);
+  if (Math.abs(sum - totalAmountLak) > tolerance) {
+    throw new InvalidCustomSplitError(
+      `custom split total ${sum} does not match expense amount ${totalAmountLak}`,
+    );
+  }
+  return details;
 }
 
 function splitEqual(totalAmountLak: number, occupants: Occupant[]): SplitDetail[] {

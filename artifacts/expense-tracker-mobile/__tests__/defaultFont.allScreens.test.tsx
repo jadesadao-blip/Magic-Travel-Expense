@@ -77,6 +77,11 @@ jest.mock("@clerk/expo", () => ({
     signIn: { create: jest.fn(), password: jest.fn() },
     setActive: jest.fn(),
   }),
+  useSignUp: () => ({
+    isLoaded: true,
+    signUp: { create: jest.fn() },
+    setActive: jest.fn(),
+  }),
 }));
 
 jest.mock("expo-router", () => ({

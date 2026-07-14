@@ -35,6 +35,18 @@ export const newTripLo = {
   cancel: "ຍົກເລີກ",
   rateInvalidChars: "ຕົວເລກເທົ່ານັ້ນ",
   dateInvalidChars: "ຕົວເລກເທົ່ານັ້ນ",
+  participantsLabel: "ຜູ້ເດີນທາງ",
+  participantsHint: "ທາງເລືອກ. ເພີ່ມຜູ້ຮ່ວມເດີນທາງ.",
+  addParticipant: "ເພີ່ມຜູ້ເດີນທາງ",
+  selectTraveler: "ເລືອກຜູ້ເດີນທາງ",
+  externalGuestOption: "ແຂກພາຍນອກ…",
+  guestNamePlaceholder: "ຊື່ແຂກພາຍນອກ",
+  equivalentLevel: "ລະດັບທຽບເທົ່າ",
+  selectLevel: "ເລືອກລະດັບ",
+  levelOption: (n: number, name: string) => `L${n} — ${name}`,
+  levelBadge: (n: number) => `ລະດັບ L${n}`,
+  participantRate: (perDiem: string, accom: string) =>
+    `ເບ້ຍລ້ຽງ ${perDiem} ₭ · ທີ່ພັກ ${accom} ₭`,
 };
 
 export type NewTripStrings = typeof newTripLo;
@@ -75,6 +87,18 @@ export const newTripEn: NewTripStrings = {
   cancel: "Cancel",
   rateInvalidChars: "Numbers only",
   dateInvalidChars: "Numbers only",
+  participantsLabel: "Travelers",
+  participantsHint: "Optional. Add fellow travelers.",
+  addParticipant: "Add traveler",
+  selectTraveler: "Select traveler",
+  externalGuestOption: "External guest…",
+  guestNamePlaceholder: "External guest name",
+  equivalentLevel: "Equivalent level",
+  selectLevel: "Select level",
+  levelOption: (n: number, name: string) => `L${n} — ${name}`,
+  levelBadge: (n: number) => `Level L${n}`,
+  participantRate: (perDiem: string, accom: string) =>
+    `Per diem ${perDiem} ₭ · Lodging ${accom} ₭`,
 };
 
 /** Backward-compatible default export (Lao). */

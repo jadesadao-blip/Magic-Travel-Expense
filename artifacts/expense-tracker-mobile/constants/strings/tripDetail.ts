@@ -94,6 +94,14 @@ export const tripDetailLo = {
     SALARY_DEDUCTION: "📋  ຫັກເງິນເດືອນ",
   } as Record<string, string>,
 
+  selectPaymentMethod: "ກະລຸນາເລືອກວິທີການຈ່າຍເງິນ",
+  enterBankReference: "ກະລຸນາໃສ່ເລກອ້າງອີງທະນາຄານ",
+  enterSalaryDeductionNote: "ກະລຸນາໃສ່ໝາຍເຫດການຫັກເງິນເດືອນ",
+  enterBankRefOrNote: "ກະລຸນາໃສ່ເລກອ້າງອີງທະນາຄານ ຫຼື ໝາຍເຫດການຈ່າຍເງິນ",
+  bankReferencePlaceholder: "ເຊັ່ນ: TXN123456",
+  salaryDeductionPlaceholder: "ເຊັ່ນ: ຫັກເດືອນ 06/2026",
+  referenceOrNotePlaceholder: "ເລກອ້າງອີງ ຫຼື ໝາຍເຫດ",
+
   menuOptions: ["ສະຫຼຸບ", "ແລກເງິນ", "ຍົກເລີກ"],
   expenseActionOptions: ["ແກ້ໄຂ", "ລຶບ", "ຍົກເລີກ"],
   iosExpenseOptions: ["ຍົກເລີກ", "ແກ້ໄຂ", "ລຶບ"],
@@ -199,6 +207,14 @@ export const tripDetailEn: TripDetailStrings = {
     BANK_TRANSFER: "🏦  Bank transfer",
     SALARY_DEDUCTION: "📋  Salary deduction",
   } as Record<string, string>,
+
+  selectPaymentMethod: "Please select a payment method",
+  enterBankReference: "Please enter the bank reference number",
+  enterSalaryDeductionNote: "Please enter a note for the salary deduction",
+  enterBankRefOrNote: "Please enter a bank reference number or a payment note",
+  bankReferencePlaceholder: "e.g. TXN123456",
+  salaryDeductionPlaceholder: "e.g. deduct from 06/2026",
+  referenceOrNotePlaceholder: "Reference number or note",
 
   menuOptions: ["Summary", "Exchange", "Cancel"],
   expenseActionOptions: ["Edit", "Delete", "Cancel"],

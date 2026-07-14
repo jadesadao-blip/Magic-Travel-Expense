@@ -132,6 +132,10 @@ const SHARED_LEAF_ALLOWLIST: readonly LeafAllowlistEntry[] = [
     reason: "Numeric input placeholder ('0') — digits are universal, not localised.",
   },
   {
+    path: "addExpense.attachPdfButton",
+    reason: "'PDF' — file-format acronym, universally understood, not localised.",
+  },
+  {
     path: "perDiem.title",
     reason: "'Per Diem' — the term used untranslated in both locales, mirroring the web app's cardPerDiem.title.",
   },

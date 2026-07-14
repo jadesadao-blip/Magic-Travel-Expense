@@ -36,6 +36,7 @@ jest.mock("@clerk/expo", () => ({
   // index.tsx calls useSignIn() at render time for the in-app password
   // flow; dev-login does not exercise it, so a stub is sufficient here.
   useSignIn: () => ({ signIn: null, fetchStatus: "idle" }),
+  useSignUp: () => ({ signUp: null }),
 }));
 
 jest.mock("expo-router", () => ({

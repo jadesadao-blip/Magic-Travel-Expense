@@ -864,6 +864,9 @@ export default function TripDetailScreen() {
   const [rejectNoteInput, setRejectNoteInput] = useState("");
   const [clearModalVisible, setClearModalVisible] = useState(false);
   const [clearPaymentMethod, setClearPaymentMethod] = useState<"CASH" | "BANK_TRANSFER" | "SALARY_DEDUCTION" | "">("");
+  const [clearBankReference, setClearBankReference] = useState("");
+  const [clearPaymentNote, setClearPaymentNote] = useState("");
+  const [clearError, setClearError] = useState<string | null>(null);
   const [menuVisible, setMenuVisible] = useState(false);
 
   const {
@@ -1009,12 +1012,56 @@ export default function TripDetailScreen() {
     });
   }
 
+  const clearNetBalance = useMemo(() => {
+    if (!trip) return 0;
+    const isAdvanceCashName = (name: string) => {
+      const n = (name ?? "").trim();
+      return n === "ເງິນແຮ" || n.startsWith("V.");
+    };
+    const totalAdvance = (trip.categories ?? [])
+      .filter((c) => isAdvanceCashName(c.categoryName))
+      .reduce((sum, c) => sum + c.allocatedAmountLak, 0);
+    return totalAdvance - trip.totalSpent;
+  }, [trip]);
+
+  function openClearModal() {
+    setClearPaymentMethod("");
+    setClearBankReference("");
+    setClearPaymentNote("");
+    setClearError(null);
+    setClearModalVisible(true);
+  }
+
   function confirmClear() {
-    if (!clearPaymentMethod) return;
+    const method = clearPaymentMethod;
+    const ref = clearBankReference.trim();
+    const note = clearPaymentNote.trim();
+    if (!method) {
+      setClearError(tripDetail.selectPaymentMethod);
+      return;
+    }
+    if (method === "BANK_TRANSFER" && !ref) {
+      setClearError(tripDetail.enterBankReference);
+      return;
+    }
+    if (method === "SALARY_DEDUCTION" && !note) {
+      setClearError(tripDetail.enterSalaryDeductionNote);
+      return;
+    }
+    if (clearNetBalance !== 0 && !ref && !note) {
+      setClearError(tripDetail.enterBankRefOrNote);
+      return;
+    }
+    setClearError(null);
     setClearModalVisible(false);
     transitionStatus({
       tripId,
-      data: { status: "CLEARED", paymentMethod: clearPaymentMethod },
+      data: {
+        status: "CLEARED",
+        paymentMethod: method,
+        bankReference: ref || undefined,
+        paymentNote: note || undefined,
+      },
     });
   }
 
@@ -1884,7 +1931,7 @@ export default function TripDetailScreen() {
               <Pressable
                 testID="btn-clear-trip"
                 style={({ pressed }) => [s.barBtnPrimary, pressed && { opacity: 0.85 }, isTransitioning && { opacity: 0.6 }]}
-                onPress={() => { setClearPaymentMethod(""); setClearModalVisible(true); }}
+                onPress={openClearModal}
                 disabled={isTransitioning}
               >
                 <Feather name="check-square" size={18} color={colors.primaryForeground} />
@@ -1951,7 +1998,7 @@ export default function TripDetailScreen() {
                       isSelected && { borderColor: colors.primary, backgroundColor: colors.primary + "15" },
                       pressed && { opacity: 0.8 },
                     ]}
-                    onPress={() => setClearPaymentMethod(method)}
+                    onPress={() => { setClearPaymentMethod(method); setClearError(null); }}
                   >
                     <Text style={[s.paymentMethodText, isSelected && { color: colors.primary, fontFamily: "NotoSansLao_700Bold" }]}>
                       {labels[method]}
@@ -1960,6 +2007,50 @@ export default function TripDetailScreen() {
                   </Pressable>
                 );
               })}
+
+              {clearPaymentMethod === "BANK_TRANSFER" && (
+                <TextInput
+                  testID="clear-bank-reference-input"
+                  style={s.modalTextInput}
+                  value={clearBankReference}
+                  onChangeText={(v) => { setClearBankReference(v); setClearError(null); }}
+                  placeholder={tripDetail.bankReferencePlaceholder}
+                  placeholderTextColor={colors.mutedForeground}
+                />
+              )}
+
+              {clearPaymentMethod === "SALARY_DEDUCTION" && (
+                <TextInput
+                  testID="clear-payment-note-input"
+                  style={s.modalTextInput}
+                  value={clearPaymentNote}
+                  onChangeText={(v) => { setClearPaymentNote(v); setClearError(null); }}
+                  placeholder={tripDetail.salaryDeductionPlaceholder}
+                  placeholderTextColor={colors.mutedForeground}
+                  multiline
+                  numberOfLines={3}
+                />
+              )}
+
+              {clearNetBalance !== 0 &&
+                clearPaymentMethod !== "" &&
+                clearPaymentMethod !== "BANK_TRANSFER" &&
+                clearPaymentMethod !== "SALARY_DEDUCTION" && (
+                  <TextInput
+                    testID="clear-reference-input"
+                    style={s.modalTextInput}
+                    value={clearBankReference}
+                    onChangeText={(v) => { setClearBankReference(v); setClearError(null); }}
+                    placeholder={tripDetail.referenceOrNotePlaceholder}
+                    placeholderTextColor={colors.mutedForeground}
+                  />
+                )}
+
+              {clearError && (
+                <Text testID="clear-error" style={{ color: colors.destructive, fontSize: 12, fontFamily: "NotoSansLao_700Bold", marginTop: 8 }}>
+                  {clearError}
+                </Text>
+              )}
               <View style={[s.modalActions, { marginTop: 16 }]}>
                 <Pressable
                   testID="btn-clear-cancel"

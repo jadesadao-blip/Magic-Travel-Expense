@@ -16,6 +16,7 @@ import type { TripDetail, Expense } from "@workspace/api-client-react";
 import { formatParticipantName } from "@/utils/participantName";
 import { Feather } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
+import * as DocumentPicker from "expo-document-picker";
 import { useQueryClient } from "@tanstack/react-query";
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { withInFlightGuard } from "@/utils/withInFlightGuard";
@@ -125,14 +126,25 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
   const submitBodyRef = useRef<() => Promise<void>>(async () => {});
   const handleSubmit = useMemo(() => withInFlightGuard(() => submitBodyRef.current()), []);
 
+  const MAX_ATTACHMENTS = 5;
   const existingAttachment = expense?.attachments?.[0] ?? null;
 
   const [mode, setMode] = useState<Mode>(isEditMode ? "MANUAL" : "SELECT");
   const [scanning, setScanning] = useState(false);
+  const [uploadingExtra, setUploadingExtra] = useState(false);
   const [receiptUri, setReceiptUri] = useState<string | null>(null);
   const [objectPath, setObjectPath] = useState<string | null>(null);
   const [attachmentRemoved, setAttachmentRemoved] = useState(false);
   const [existingReceiptUri, setExistingReceiptUri] = useState<string | null>(null);
+  // Attachments kept from the existing expense (edit mode) — removable one by one.
+  const [keptAttachments, setKeptAttachments] = useState(
+    () => expense?.attachments ?? []
+  );
+  // Newly uploaded attachments in this session (both scan-first image and extras).
+  const [newAttachments, setNewAttachments] = useState<
+    { fileUrl: string; fileType: string; localUri: string | null }[]
+  >([]);
+  const totalAttachments = keptAttachments.length + newAttachments.length;
 
   const existingObjectPath = existingAttachment?.fileUrl ?? "";
   const { data: attachmentBlob } = useGetStorageObject(existingObjectPath, {
@@ -280,6 +292,9 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
     setObjectPath(null);
     setAttachmentRemoved(false);
     setExistingReceiptUri(null);
+    setKeptAttachments(expense?.attachments ?? []);
+    setNewAttachments([]);
+    setUploadingExtra(false);
     setDescription("");
     setAmount("");
     setCurrency(trip.baseCurrency);
@@ -311,6 +326,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
       const asset = result.assets[0];
       setReceiptUri(asset.uri);
       setAttachmentRemoved(false);
+      setNewAttachments((prev) => prev.filter((a) => a.fileUrl !== objectPath));
       await uploadAndScan(asset.uri, asset.mimeType ?? "image/jpeg");
     }
   };
@@ -324,6 +340,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
       const asset = result.assets[0];
       setReceiptUri(asset.uri);
       setAttachmentRemoved(false);
+      setNewAttachments((prev) => prev.filter((a) => a.fileUrl !== objectPath));
       await uploadAndScan(asset.uri, asset.mimeType ?? "image/jpeg");
     }
   };
@@ -365,6 +382,10 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
       });
 
       setObjectPath(path);
+      setNewAttachments((prev) => [
+        ...prev,
+        { fileUrl: path, fileType: mimeType, localUri: uri },
+      ]);
 
       const scan = await scanReceipt({ data: { objectPath: path } });
       if (scan.amount != null) setAmount(String(scan.amount));
@@ -376,6 +397,95 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
     } finally {
       setScanning(false);
     }
+  };
+
+  // Upload-only (no OCR scan) — used for extra attachments beyond the first.
+  const uploadExtraAttachment = async (uri: string, mimeType: string, name?: string) => {
+    setUploadingExtra(true);
+    try {
+      const fileName = name ?? uri.split("/").pop() ?? "receipt.jpg";
+      const fileResp = await fetch(uri);
+      const blob = await fileResp.blob();
+      const { uploadURL, objectPath: path } = await requestUpload({
+        data: { name: fileName, size: blob.size, contentType: mimeType },
+      });
+      await fetch(uploadURL, {
+        method: "PUT",
+        body: blob,
+        headers: { "Content-Type": mimeType },
+      });
+      setNewAttachments((prev) => [
+        ...prev,
+        { fileUrl: path, fileType: mimeType, localUri: mimeType.startsWith("image/") ? uri : null },
+      ]);
+    } catch {
+      showAlert(addExpense.errorTitle, addExpense.attachUploadFailMessage);
+    } finally {
+      setUploadingExtra(false);
+    }
+  };
+
+  const guardAttachmentLimit = (): boolean => {
+    if (totalAttachments >= MAX_ATTACHMENTS) {
+      showAlert(addExpense.errorTitle, addExpense.attachLimitMessage(MAX_ATTACHMENTS));
+      return false;
+    }
+    return true;
+  };
+
+  const addFromCamera = async () => {
+    if (!guardAttachmentLimit()) return;
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      showAlert(addExpense.permissionDeniedTitle, addExpense.permissionDeniedMessage);
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.8 });
+    if (!result.canceled && result.assets[0]) {
+      const asset = result.assets[0];
+      await uploadExtraAttachment(asset.uri, asset.mimeType ?? "image/jpeg");
+    }
+  };
+
+  const addFromGallery = async () => {
+    if (!guardAttachmentLimit()) return;
+    const remaining = MAX_ATTACHMENTS - totalAttachments;
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      quality: 0.8,
+      allowsMultipleSelection: true,
+      selectionLimit: remaining,
+    });
+    if (!result.canceled && result.assets.length > 0) {
+      for (const asset of result.assets.slice(0, remaining)) {
+        await uploadExtraAttachment(asset.uri, asset.mimeType ?? "image/jpeg");
+      }
+    }
+  };
+
+  const addPdf = async () => {
+    if (!guardAttachmentLimit()) return;
+    const result = await DocumentPicker.getDocumentAsync({
+      type: "application/pdf",
+      copyToCacheDirectory: true,
+      multiple: false,
+    });
+    if (!result.canceled && result.assets[0]) {
+      const asset = result.assets[0];
+      await uploadExtraAttachment(asset.uri, asset.mimeType ?? "application/pdf", asset.name);
+    }
+  };
+
+  const removeNewAttachment = (index: number) => {
+    setNewAttachments((prev) => {
+      const removed = prev[index];
+      const next = prev.filter((_, i) => i !== index);
+      if (removed && removed.fileUrl === objectPath) {
+        setObjectPath(next.find((a) => a.fileType.startsWith("image/"))?.fileUrl ?? null);
+        setReceiptUri(next.find((a) => a.localUri)?.localUri ?? null);
+      }
+      return next;
+    });
   };
 
   const openCamera = async () => {
@@ -473,13 +583,21 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
       let budgetWarning: { categoryName: string; allocatedLak: number; actualLak: number; overagePercent: number } | undefined;
 
       if (isEditMode && expense) {
-        const updatedAttachments = objectPath
-          ? [{ fileType: "image/jpeg", fileUrl: objectPath }]
-          : attachmentRemoved
-            ? []
-            : existingAttachment
-              ? [{ fileType: existingAttachment.fileType, fileUrl: existingAttachment.fileUrl }]
-              : undefined;
+        const hadAttachments = (expense.attachments?.length ?? 0) > 0;
+        const changed =
+          newAttachments.length > 0 ||
+          keptAttachments.length !== (expense.attachments?.length ?? 0) ||
+          attachmentRemoved;
+        const updatedAttachments = changed
+          ? [
+              ...keptAttachments
+                .filter((a) => !attachmentRemoved || a.id !== existingAttachment?.id)
+                .map((a) => ({ fileType: a.fileType ?? "image/jpeg", fileUrl: a.fileUrl })),
+              ...newAttachments.map((a) => ({ fileType: a.fileType, fileUrl: a.fileUrl })),
+            ]
+          : hadAttachments
+            ? keptAttachments.map((a) => ({ fileType: a.fileType, fileUrl: a.fileUrl }))
+            : undefined;
 
         const updateResult = await updateExpense({
           expenseId: expense.id,
@@ -524,9 +642,10 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
                 ? "EQUAL"
                 : undefined,
             splitDetails,
-            attachments: objectPath
-              ? [{ fileType: "image/jpeg", fileUrl: objectPath }]
-              : [],
+            attachments: newAttachments.map((a) => ({
+              fileType: a.fileType,
+              fileUrl: a.fileUrl,
+            })),
           },
         });
         if (result?.budgetWarning) {
@@ -709,6 +828,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
                       )}
                     </Pressable>
                   )}
+                  {!scanning && AttachmentsStrip()}
                   {!scanning && FormFields()}
                 </>
               )}
@@ -716,6 +836,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
               {mode === "MANUAL" && (
                 <>
                   {isEditMode && ReceiptSection()}
+                  {isEditMode && AttachmentsStrip()}
                   {FormFields()}
                 </>
               )}
@@ -779,6 +900,98 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
     )}
     </>
   );
+
+  // Extra attachments beyond the primary receipt: remaining kept attachments
+  // (edit mode) and newly uploaded extras, plus add buttons (max 5, PDF ok).
+  function AttachmentsStrip() {
+    const keptExtras = keptAttachments.filter(
+      (a) => a.id !== existingAttachment?.id || attachmentRemoved
+    );
+    const newExtras = newAttachments
+      .map((a, i) => ({ ...a, index: i }))
+      .filter((a) => a.fileUrl !== objectPath);
+    const canAdd = totalAttachments < MAX_ATTACHMENTS;
+    if (keptExtras.length === 0 && newExtras.length === 0 && !canAdd && !uploadingExtra) {
+      return null;
+    }
+    return (
+      <View style={s.receiptSection} testID="attachments-strip">
+        <Text style={s.label}>
+          {addExpense.attachmentsLabel(totalAttachments, MAX_ATTACHMENTS)}
+        </Text>
+        <View style={s.attachRow}>
+          {keptExtras.map((a) => (
+            <View key={`kept-${a.id}`} style={s.attachThumb} testID={`kept-attachment-${a.id}`}>
+              <KeptAttachmentThumb fileUrl={a.fileUrl} fileType={a.fileType} />
+              <Pressable
+                testID={`remove-kept-attachment-${a.id}`}
+                style={s.attachRemove}
+                hitSlop={8}
+                onPress={() =>
+                  setKeptAttachments((prev) => prev.filter((k) => k.id !== a.id))
+                }
+              >
+                <Feather name="x" size={12} color="#fff" />
+              </Pressable>
+            </View>
+          ))}
+          {newExtras.map((a) => (
+            <View key={`new-${a.fileUrl}`} style={s.attachThumb} testID={`new-attachment-${a.index}`}>
+              {a.localUri && a.fileType.startsWith("image/") ? (
+                <Image source={{ uri: a.localUri }} style={s.attachImage} resizeMode="cover" />
+              ) : (
+                <View style={s.attachPdf}>
+                  <Feather name="file-text" size={20} color={colors.mutedForeground} />
+                  <Text style={s.attachPdfText}>PDF</Text>
+                </View>
+              )}
+              <Pressable
+                testID={`remove-new-attachment-${a.index}`}
+                style={s.attachRemove}
+                hitSlop={8}
+                onPress={() => removeNewAttachment(a.index)}
+              >
+                <Feather name="x" size={12} color="#fff" />
+              </Pressable>
+            </View>
+          ))}
+          {uploadingExtra && (
+            <View style={[s.attachThumb, s.attachPdf]}>
+              <ActivityIndicator size="small" color={colors.primary} />
+            </View>
+          )}
+        </View>
+        {canAdd && !uploadingExtra && (
+          <View style={s.receiptActions}>
+            <Pressable
+              testID="attach-camera-btn"
+              style={({ pressed }) => [s.receiptActionBtn, pressed && { opacity: 0.7 }]}
+              onPress={addFromCamera}
+            >
+              <Feather name="camera" size={14} color={colors.foreground} />
+              <Text style={s.receiptActionText}>{addExpense.takeButton}</Text>
+            </Pressable>
+            <Pressable
+              testID="attach-gallery-btn"
+              style={({ pressed }) => [s.receiptActionBtn, pressed && { opacity: 0.7 }]}
+              onPress={addFromGallery}
+            >
+              <Feather name="image" size={14} color={colors.foreground} />
+              <Text style={s.receiptActionText}>{addExpense.uploadButton}</Text>
+            </Pressable>
+            <Pressable
+              testID="attach-pdf-btn"
+              style={({ pressed }) => [s.receiptActionBtn, pressed && { opacity: 0.7 }]}
+              onPress={addPdf}
+            >
+              <Feather name="file-text" size={14} color={colors.foreground} />
+              <Text style={s.receiptActionText}>{addExpense.attachPdfButton}</Text>
+            </Pressable>
+          </View>
+        )}
+      </View>
+    );
+  }
 
   function ReceiptSection() {
     if (hasReceipt) {
@@ -1217,6 +1430,42 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
   }
 }
 
+// Thumbnail for an attachment that already exists on the server: fetches the
+// object blob (images only) and renders it, or a file icon for PDFs.
+function KeptAttachmentThumb({ fileUrl, fileType }: { fileUrl: string; fileType?: string | null }) {
+  const colors = useColors();
+  // Older attachments may lack fileType — treat them as images (legacy uploads).
+  const isImage = !fileType || fileType.startsWith("image/");
+  const [uri, setUri] = useState<string | null>(null);
+  const { data: blob } = useGetStorageObject(fileUrl, {
+    query: {
+      queryKey: getGetStorageObjectQueryKey(fileUrl),
+      enabled: isImage && !!fileUrl,
+    },
+  });
+  useEffect(() => {
+    if (!blob) {
+      setUri(null);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setUri(reader.result as string);
+    reader.readAsDataURL(blob);
+  }, [blob]);
+
+  if (isImage && uri) {
+    return <Image source={{ uri }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />;
+  }
+  return (
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 2 }}>
+      <Feather name="file-text" size={20} color={colors.mutedForeground} />
+      <Text style={{ fontFamily: "NotoSansLao_500Medium", fontSize: 10, color: colors.mutedForeground }}>
+        {isImage ? "" : "PDF"}
+      </Text>
+    </View>
+  );
+}
+
 function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>) {
   return StyleSheet.create({
     overlay: {
@@ -1466,6 +1715,39 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       padding: 8,
     },
     receiptActions: { flexDirection: "row", gap: 8 },
+    attachRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 },
+    attachThumb: {
+      width: 64,
+      height: 64,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.secondary,
+      overflow: "hidden",
+    },
+    attachImage: { width: "100%", height: "100%" },
+    attachPdf: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 2,
+    },
+    attachPdfText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 10,
+      color: colors.mutedForeground,
+    },
+    attachRemove: {
+      position: "absolute",
+      top: 2,
+      right: 2,
+      width: 18,
+      height: 18,
+      borderRadius: 9,
+      backgroundColor: "rgba(0,0,0,0.6)",
+      alignItems: "center",
+      justifyContent: "center",
+    },
     receiptActionBtn: {
       flexDirection: "row",
       alignItems: "center",

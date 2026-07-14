@@ -309,6 +309,73 @@ describe("ExpenseEntryModal save validation", () => {
     expect(payload.splitMethod).toBe("EQUAL");
   });
 
+  it("sends a CUSTOM split with per-person details when manual amounts are entered", async () => {
+    const user = userEvent.setup();
+    const flightTrip = {
+      id: 7,
+      name: "Flight Trip",
+      startDate: "2026-01-01T00:00:00.000Z",
+      endDate: "2026-12-31T00:00:00.000Z",
+      baseCurrency: "THB",
+      exchangeRates: [{ currency: "THB", rate: 600 }],
+      categories: [{ id: 70, categoryName: "ຄ່າປີ້ຍົນໄປ-ກັບ" }],
+      participants: [
+        { userId: 1, userName: "Mr Phou", role: "EMPLOYEE", accommodationRate: 0 },
+        { userId: 2, userName: "Ms Noy", role: "EMPLOYEE", accommodationRate: 0 },
+      ],
+    } as unknown as TripDetail;
+
+    render(<ExpenseEntryModal trip={flightTrip} open={true} onOpenChange={() => {}} />);
+
+    await user.click(screen.getByTestId("people-select-all"));
+    await user.type(screen.getByTestId("input-amount"), "500");
+
+    // Switch to custom split and type per-person amounts summing to the total.
+    await user.click(screen.getByTestId("split-method-custom"));
+    await user.type(screen.getByTestId("split-amount-Mr Phou"), "300");
+    await user.type(screen.getByTestId("split-amount-Ms Noy"), "200");
+
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    expect(mocks.createFn).toHaveBeenCalledTimes(1);
+    const payload = mocks.createFn.mock.calls[0][0].data;
+    expect(payload.splitMethod).toBe("CUSTOM");
+    // Default currency in the modal is LAK (rate 1), so amountLak = raw share.
+    expect(payload.splitDetails).toEqual([
+      { userId: 1, userName: "Mr Phou", allocatedRate: 0.6, allocatedAmountLak: 300 },
+      { userId: 2, userName: "Ms Noy", allocatedRate: 0.4, allocatedAmountLak: 200 },
+    ]);
+  });
+
+  it("blocks saving a CUSTOM split whose amounts do not sum to the total", async () => {
+    const user = userEvent.setup();
+    const flightTrip = {
+      id: 8,
+      name: "Flight Trip",
+      startDate: "2026-01-01T00:00:00.000Z",
+      endDate: "2026-12-31T00:00:00.000Z",
+      baseCurrency: "THB",
+      exchangeRates: [{ currency: "THB", rate: 600 }],
+      categories: [{ id: 80, categoryName: "ຄ່າປີ້ຍົນໄປ-ກັບ" }],
+      participants: [
+        { userId: 1, userName: "Mr Phou", role: "EMPLOYEE", accommodationRate: 0 },
+        { userId: 2, userName: "Ms Noy", role: "EMPLOYEE", accommodationRate: 0 },
+      ],
+    } as unknown as TripDetail;
+
+    render(<ExpenseEntryModal trip={flightTrip} open={true} onOpenChange={() => {}} />);
+
+    await user.click(screen.getByTestId("people-select-all"));
+    await user.type(screen.getByTestId("input-amount"), "500");
+    await user.click(screen.getByTestId("split-method-custom"));
+    await user.type(screen.getByTestId("split-amount-Mr Phou"), "300");
+    await user.type(screen.getByTestId("split-amount-Ms Noy"), "100");
+
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    expect(mocks.createFn).not.toHaveBeenCalled();
+  });
+
   it("blocks a flight expense when no traveller is picked and no description is typed", async () => {
     const user = userEvent.setup();
     const flightTrip = {

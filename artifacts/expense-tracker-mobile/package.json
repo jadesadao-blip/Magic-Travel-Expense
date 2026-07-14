@@ -124,10 +124,11 @@
   },
   "dependencies": {
     "@expo/react-native-action-sheet": "^4.1.1",
+    "@workspace/external": "workspace:*",
     "date-fns": "^3.6.0",
+    "expo-document-picker": "~14.0.8",
     "expo-file-system": "^56.0.8",
     "expo-sharing": "^56.0.18",
-    "lucide-react-native": "^1.17.0",
-    "@workspace/external": "workspace:*"
+    "lucide-react-native": "^1.17.0"
   }
 }

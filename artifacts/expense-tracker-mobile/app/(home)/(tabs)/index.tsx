@@ -34,6 +34,7 @@ import { useColors } from "@/hooks/useColors";
 import { useQueryClient } from "@tanstack/react-query";
 import { usePendingCount } from "@/hooks/usePendingCount";
 import { AndroidActionSheet } from "@/components/AndroidActionSheet";
+import NotificationsModal, { useUnreadNotificationsCount } from "@/components/NotificationsModal";
 import { useI18n } from "@/i18n";
 
 function initialsOf(name?: string | null): string {
@@ -363,6 +364,7 @@ function DashboardHeader({
   currentUser,
   dashboard,
   pendingTotal,
+  unreadNotifications,
   showApprovals,
   filter,
   onFilterChange,
@@ -374,6 +376,7 @@ function DashboardHeader({
   currentUser?: CurrentUser;
   dashboard?: DashboardSummary;
   pendingTotal: number;
+  unreadNotifications: number;
   showApprovals: boolean;
   filter: TripStatus;
   onFilterChange: (f: TripStatus) => void;
@@ -433,9 +436,9 @@ function DashboardHeader({
           testID="notifications-btn"
         >
           <Feather name="bell" size={20} color={colors.foreground} />
-          {pendingTotal > 0 ? (
+          {unreadNotifications > 0 ? (
             <View style={s.bellBadge}>
-              <Text style={s.bellBadgeText}>{pendingTotal > 99 ? "99+" : pendingTotal}</Text>
+              <Text style={s.bellBadgeText}>{unreadNotifications > 99 ? "99+" : unreadNotifications}</Text>
             </View>
           ) : null}
         </PressableScale>
@@ -581,6 +584,8 @@ export default function TripsScreen() {
 
   const [clearSheetTripId, setClearSheetTripId] = useState<number | null>(null);
   const [clearSheetVisible, setClearSheetVisible] = useState(false);
+  const [notificationsVisible, setNotificationsVisible] = useState(false);
+  const unreadNotifications = useUnreadNotificationsCount();
 
   const [rejectSheetTripId, setRejectSheetTripId] = useState<number | null>(null);
   const [rejectSheetVisible, setRejectSheetVisible] = useState(false);
@@ -727,10 +732,11 @@ export default function TripsScreen() {
       currentUser={currentUser}
       dashboard={dashboard}
       pendingTotal={pending.total}
+      unreadNotifications={unreadNotifications}
       showApprovals={isManager || isFinance}
       filter={filter}
       onFilterChange={setFilter}
-      onNotifications={() => router.push("/(home)/(tabs)/waiting" as never)}
+      onNotifications={() => setNotificationsVisible(true)}
       onApprovals={() => router.push("/(home)/(tabs)/waiting" as never)}
       onProfile={() => router.push("/(home)/(tabs)/settings" as never)}
       onNewTrip={() => router.push("/(home)/trip/new")}
@@ -956,6 +962,11 @@ export default function TripsScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      <NotificationsModal
+        visible={notificationsVisible}
+        onClose={() => setNotificationsVisible(false)}
+      />
     </View>
   );
 }

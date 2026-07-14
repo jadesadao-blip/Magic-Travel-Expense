@@ -50,6 +50,14 @@ export const modalExpenseLo = {
   whoseExpense: "ຄ່າໃຊ້ຈ່າຍຂອງໃຜ",
   selectPeople: "ເລືອກຊື່ຄົນ...",
   personPickHint: "ເລືອກວ່າຄ່າໃຊ້ຈ່າຍນີ້ແມ່ນຂອງໃຜ — ຫຼື ກົດ “ເລືອກທຸກຄົນ” ເພື່ອບັນທຶກໃຫ້ຄົບ.",
+  // Split method (equal vs custom per-person amounts)
+  splitMethodLabel: "ວິທີແບ່ງ",
+  splitEqual: "ແບ່ງເທົ່າກັນ",
+  splitCustom: "ກຳນົດເອງ",
+  splitAmountPlaceholder: "0",
+  splitSumMismatch: (sum: string, total: string) =>
+    `ຍອດລວມທີ່ແບ່ງ (${sum}) ບໍ່ເທົ່າກັບຈຳນວນເງິນ (${total})`,
+  splitRemaining: (remaining: string) => `ຍັງເຫຼືອ: ${remaining}`,
   // Detail
   detailLabel: "ເນື້ອໃນ / ລາຍການຍ່ອຍ",
   detailPlaceholder: "ຕົວຢ່າງ: ຄ່າເຮັດວີຊ່າ ໃຫ້ຫົວໜ້າ ແລະ ຄອບຄົວ",
@@ -152,6 +160,14 @@ export const modalExpenseEn: ModalExpenseStrings = {
   whoseExpense: "Whose expense",
   selectPeople: "Select people...",
   personPickHint: "Choose whose expense this is — or tap “Select everyone” to record for all.",
+  // Split method (equal vs custom per-person amounts)
+  splitMethodLabel: "Split method",
+  splitEqual: "Split equally",
+  splitCustom: "Custom amounts",
+  splitAmountPlaceholder: "0",
+  splitSumMismatch: (sum: string, total: string) =>
+    `Split total (${sum}) does not match the amount (${total})`,
+  splitRemaining: (remaining: string) => `Remaining: ${remaining}`,
   detailLabel: "Detail / sub-item",
   detailPlaceholder: "e.g. Visa fee for the manager and family",
   currencyAndValue: "Currency & value",

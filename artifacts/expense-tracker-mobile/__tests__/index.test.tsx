@@ -52,6 +52,7 @@ jest.mock("@clerk/expo", () => ({
   useAuth: () => ({ isSignedIn: false, isLoaded: true }),
   useClerk: () => ({ client: null, setActive: jest.fn() }),
   useSignIn: () => ({ signIn: mockSignIn, fetchStatus: "idle" }),
+  useSignUp: () => ({ signUp: null }),
 }));
 
 jest.mock("expo-router", () => ({

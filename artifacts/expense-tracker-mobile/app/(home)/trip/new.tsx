@@ -6,11 +6,12 @@ import {
   getGetCurrentUserQueryKey,
   BASE_CURRENCIES,
   EXCHANGE_RATE_CURRENCIES,
+  customFetch,
 } from "@workspace/api-client-react";
 import type { CategoryInput, ExchangeRate, CurrentUser } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import React, { useState } from "react";
 import {
   ActionSheetIOS,
@@ -31,6 +32,50 @@ import { useColors } from "@/hooks/useColors";
 import { useI18n } from "@/i18n";
 
 type Step = "form" | "preview";
+
+interface EmployeeOption {
+  id: number;
+  fullName: string;
+  employeeCode: string | null;
+  role: string;
+  perDiemRate: number;
+  accommodationRate: number;
+  levelNumber: number | null;
+  gender?: "MALE" | "FEMALE" | "UNSPECIFIED";
+}
+
+interface EmployeeLevel {
+  levelNumber: number;
+  levelName: string;
+  perDiemRate: number;
+  accommodationRate: number;
+}
+
+interface ParticipantDraft {
+  key: string;
+  userId: number | null;
+  userName: string;
+  role: string;
+  perDiemRate: number;
+  accommodationRate: number;
+  levelNumber: number | null;
+  isExternalGuest: boolean;
+  gender?: "MALE" | "FEMALE" | "UNSPECIFIED";
+}
+
+let participantKeySeq = 0;
+function emptyParticipant(): ParticipantDraft {
+  return {
+    key: `p-${++participantKeySeq}`,
+    userId: null,
+    userName: "",
+    role: "",
+    perDiemRate: 0,
+    accommodationRate: 0,
+    levelNumber: null,
+    isExternalGuest: false,
+  };
+}
 
 const DEFAULT_USD_RATE = 22000;
 
@@ -79,6 +124,22 @@ export default function NewTripScreen() {
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [previewCategories, setPreviewCategories] = useState<CategoryInput[]>([]);
   const [previewedTemplateId, setPreviewedTemplateId] = useState<string | null>(null);
+
+  const [participants, setParticipants] = useState<ParticipantDraft[]>([]);
+  const [participantPickerIndex, setParticipantPickerIndex] = useState<number | null>(null);
+  const [participantPickerVisible, setParticipantPickerVisible] = useState(false);
+  const [levelPickerIndex, setLevelPickerIndex] = useState<number | null>(null);
+  const [levelPickerVisible, setLevelPickerVisible] = useState(false);
+
+  const { data: employeeList = [], isLoading: empLoading } = useQuery<EmployeeOption[]>({
+    queryKey: ["/api/users/list"],
+    queryFn: () => customFetch<EmployeeOption[]>("/api/users/list"),
+  });
+
+  const { data: employeeLevels = [] } = useQuery<EmployeeLevel[]>({
+    queryKey: ["/api/users/levels"],
+    queryFn: () => customFetch<EmployeeLevel[]>("/api/users/levels"),
+  });
 
   const [exchangeRates, setExchangeRates] = useState<ExchangeRate[]>(() =>
     initialExchangeRates(cachedUser),
@@ -166,6 +227,110 @@ export default function NewTripScreen() {
     setExchangeRates(newRates);
   };
 
+  const updateParticipant = (index: number, patch: Partial<ParticipantDraft>) => {
+    setParticipants((prev) =>
+      prev.map((p, i) => (i === index ? { ...p, ...patch } : p)),
+    );
+  };
+
+  const handleAddParticipant = () => {
+    if (participants.length >= 20) return;
+    setParticipants((prev) => [...prev, emptyParticipant()]);
+  };
+
+  const handleRemoveParticipant = (index: number) => {
+    setParticipants((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const applyTravelerChoice = (index: number, choiceIndex: number) => {
+    if (choiceIndex < employeeList.length) {
+      const emp = employeeList[choiceIndex];
+      updateParticipant(index, {
+        userId: emp.id,
+        userName: emp.fullName,
+        role: emp.role,
+        perDiemRate: emp.perDiemRate,
+        accommodationRate: emp.accommodationRate,
+        levelNumber: emp.levelNumber,
+        isExternalGuest: false,
+        gender: emp.gender,
+      });
+    } else if (choiceIndex === employeeList.length) {
+      // External guest option
+      updateParticipant(index, {
+        userId: null,
+        userName: "",
+        role: "GUEST",
+        perDiemRate: 0,
+        accommodationRate: 0,
+        levelNumber: null,
+        isExternalGuest: true,
+      });
+    }
+  };
+
+  const travelerOptions = () => [
+    ...employeeList.map(
+      (e) => `${e.fullName}${e.levelNumber !== null ? ` (L${e.levelNumber})` : ""}`,
+    ),
+    newTrip.externalGuestOption,
+  ];
+
+  const handleOpenTravelerPicker = (index: number) => {
+    const effectivePlatform =
+      (globalThis as unknown as Record<string, string>).__testPlatform ?? Platform.OS;
+    const options = travelerOptions();
+    if (effectivePlatform === "ios") {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          title: newTrip.selectTraveler,
+          options: [...options, newTrip.cancel],
+          cancelButtonIndex: options.length,
+        },
+        (buttonIndex) => {
+          if (buttonIndex < options.length) applyTravelerChoice(index, buttonIndex);
+        },
+      );
+    } else {
+      setParticipantPickerIndex(index);
+      setParticipantPickerVisible(true);
+    }
+  };
+
+  const applyGuestLevelChoice = (index: number, levelIdx: number) => {
+    const lvl = employeeLevels[levelIdx];
+    if (!lvl) return;
+    updateParticipant(index, {
+      levelNumber: lvl.levelNumber,
+      perDiemRate: lvl.perDiemRate,
+      accommodationRate: lvl.accommodationRate,
+    });
+  };
+
+  const handleOpenLevelPicker = (index: number) => {
+    if (employeeLevels.length === 0) return;
+    const effectivePlatform =
+      (globalThis as unknown as Record<string, string>).__testPlatform ?? Platform.OS;
+    const options = employeeLevels.map((l) =>
+      newTrip.levelOption(l.levelNumber, l.levelName),
+    );
+    if (effectivePlatform === "ios") {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          title: newTrip.selectLevel,
+          options: [...options, newTrip.cancel],
+          cancelButtonIndex: options.length,
+        },
+        (buttonIndex) => {
+          if (buttonIndex < options.length) applyGuestLevelChoice(index, buttonIndex);
+        },
+      );
+    } else {
+      setLevelPickerIndex(index);
+      setLevelPickerVisible(true);
+    }
+  };
+
   const s = makeStyles(colors);
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
@@ -234,6 +399,7 @@ export default function NewTripScreen() {
   const handleCreate = async (categories: CategoryInput[]) => {
     try {
       const validRates = exchangeRates.filter((r) => r.rate > 0);
+      const validParticipants = participants.filter((p) => p.userName.trim().length > 0);
       const trip = await createTrip({
         data: {
           tripName: name.trim(),
@@ -243,6 +409,18 @@ export default function NewTripScreen() {
           baseCurrency: currency,
           categories: categories.length > 0 ? categories : undefined,
           exchangeRates: validRates.length > 0 ? validRates : undefined,
+          participants:
+            validParticipants.length > 0
+              ? validParticipants.map((p) => ({
+                  userId: p.userId,
+                  userName: p.userName,
+                  role: p.role,
+                  accommodationRate: p.accommodationRate,
+                  levelNumber: p.levelNumber,
+                  perDiemRate: p.perDiemRate,
+                  isExternalGuest: p.isExternalGuest || p.userId === null,
+                }))
+              : undefined,
         },
       });
       if (validRates.length > 0) {
@@ -504,6 +682,100 @@ export default function NewTripScreen() {
           )}
         </View>
 
+        <View style={s.section}>
+          <View style={s.participantHeader}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={s.label}>{newTrip.participantsLabel}</Text>
+              <Text style={s.hint}>{newTrip.participantsHint}</Text>
+            </View>
+            <Text style={s.participantCount} testID="participant-count">
+              {participants.length}
+            </Text>
+          </View>
+          <View style={{ gap: 10, marginTop: 8 }}>
+            {participants.map((p, index) => (
+              <View key={p.key} style={s.participantRow} testID={`participant-row-${index}`}>
+                <View style={s.participantTopRow}>
+                  <Text style={s.participantIndex}>{index + 1}.</Text>
+                  <Pressable
+                    style={({ pressed }) => [s.participantSelect, pressed && { opacity: 0.7 }]}
+                    onPress={() => handleOpenTravelerPicker(index)}
+                    disabled={empLoading}
+                    testID={`participant-select-${index}`}
+                  >
+                    <Text
+                      style={[
+                        s.participantSelectText,
+                        !p.userName && !p.isExternalGuest && { color: colors.mutedForeground },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {p.isExternalGuest
+                        ? newTrip.externalGuestOption
+                        : p.userName || newTrip.selectTraveler}
+                    </Text>
+                    <Feather name="chevron-down" size={14} color={colors.mutedForeground} />
+                  </Pressable>
+                  <Pressable
+                    style={({ pressed }) => [s.rateRemoveBtn, pressed && { opacity: 0.6 }]}
+                    onPress={() => handleRemoveParticipant(index)}
+                    hitSlop={8}
+                    testID={`participant-remove-${index}`}
+                  >
+                    <Feather name="x" size={14} color={colors.destructive} />
+                  </Pressable>
+                </View>
+
+                {p.isExternalGuest && (
+                  <View style={s.participantGuestBlock}>
+                    <TextInput
+                      style={s.input}
+                      value={p.userName}
+                      onChangeText={(text) => updateParticipant(index, { userName: text })}
+                      placeholder={newTrip.guestNamePlaceholder}
+                      placeholderTextColor={colors.mutedForeground}
+                      testID={`participant-guest-name-${index}`}
+                    />
+                    <Pressable
+                      style={({ pressed }) => [s.participantLevelBtn, pressed && { opacity: 0.7 }]}
+                      onPress={() => handleOpenLevelPicker(index)}
+                      testID={`participant-guest-level-${index}`}
+                    >
+                      <Text style={s.participantLevelBtnText}>
+                        {p.levelNumber !== null
+                          ? newTrip.levelBadge(p.levelNumber)
+                          : `${newTrip.equivalentLevel}: ${newTrip.selectLevel}`}
+                      </Text>
+                      <Feather name="chevron-down" size={12} color={colors.mutedForeground} />
+                    </Pressable>
+                  </View>
+                )}
+
+                {(p.userId !== null || (p.isExternalGuest && p.levelNumber !== null)) &&
+                  p.perDiemRate > 0 && (
+                    <Text style={s.participantRate}>
+                      {p.levelNumber !== null ? `${newTrip.levelBadge(p.levelNumber)} · ` : ""}
+                      {newTrip.participantRate(
+                        p.perDiemRate.toLocaleString(),
+                        p.accommodationRate.toLocaleString(),
+                      )}
+                    </Text>
+                  )}
+              </View>
+            ))}
+          </View>
+          {participants.length < 20 && (
+            <Pressable
+              style={({ pressed }) => [s.addRateBtn, pressed && { opacity: 0.7 }]}
+              onPress={handleAddParticipant}
+              testID="participant-add"
+            >
+              <Feather name="plus" size={14} color={colors.primary} />
+              <Text style={s.addRateBtnText}>{newTrip.addParticipant}</Text>
+            </Pressable>
+          )}
+        </View>
+
         {templates && templates.length > 0 && (
           <View style={s.section}>
             <Text style={s.label}>{newTrip.templateLabel}</Text>
@@ -583,6 +855,41 @@ export default function NewTripScreen() {
               handleChangeCurrency(pickerRowIndex!, opts[buttonIndex]);
             }
             setPickerRowIndex(null);
+          }}
+        />
+      )}
+
+      {participantPickerIndex !== null && (
+        <AndroidActionSheet
+          visible={participantPickerVisible}
+          title={newTrip.selectTraveler}
+          options={[...travelerOptions(), newTrip.cancel]}
+          cancelButtonIndex={travelerOptions().length}
+          onPress={(buttonIndex) => {
+            setParticipantPickerVisible(false);
+            if (buttonIndex < travelerOptions().length) {
+              applyTravelerChoice(participantPickerIndex!, buttonIndex);
+            }
+            setParticipantPickerIndex(null);
+          }}
+        />
+      )}
+
+      {levelPickerIndex !== null && (
+        <AndroidActionSheet
+          visible={levelPickerVisible}
+          title={newTrip.selectLevel}
+          options={[
+            ...employeeLevels.map((l) => newTrip.levelOption(l.levelNumber, l.levelName)),
+            newTrip.cancel,
+          ]}
+          cancelButtonIndex={employeeLevels.length}
+          onPress={(buttonIndex) => {
+            setLevelPickerVisible(false);
+            if (buttonIndex < employeeLevels.length) {
+              applyGuestLevelChoice(levelPickerIndex!, buttonIndex);
+            }
+            setLevelPickerIndex(null);
           }}
         />
       )}
@@ -805,6 +1112,75 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       backgroundColor: colors.destructive + "18",
       alignItems: "center",
       justifyContent: "center",
+    },
+    participantHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
+    participantCount: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 16,
+      color: colors.foreground,
+      minWidth: 24,
+      textAlign: "center",
+    },
+    participantRow: {
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: colors.radius,
+      padding: 10,
+      gap: 8,
+    },
+    participantTopRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    participantIndex: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      width: 18,
+      textAlign: "right",
+    },
+    participantSelect: {
+      flex: 1,
+      minWidth: 0,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 6,
+      backgroundColor: colors.background,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 8,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+    },
+    participantSelectText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 14,
+      color: colors.foreground,
+      flex: 1,
+      minWidth: 0,
+    },
+    participantGuestBlock: { marginLeft: 26, gap: 8 },
+    participantLevelBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 6,
+      backgroundColor: colors.background,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 8,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+    },
+    participantLevelBtnText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.foreground,
+    },
+    participantRate: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
+      marginLeft: 26,
     },
     addRateBtn: {
       flexDirection: "row",

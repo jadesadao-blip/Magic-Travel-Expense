@@ -183,6 +183,8 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
   const [roomType, setRoomType] = useState<"single" | "shared">("single");
   const [roomOccupants, setRoomOccupants] = useState<RoomOccupant[]>([]);
   const [occupantsOpen, setOccupantsOpen] = useState(false);
+  const [customSplit, setCustomSplit] = useState(false);
+  const [splitAmounts, setSplitAmounts] = useState<Record<string, string>>({});
 
   const { data: currentUser } = useGetCurrentUser();
   const { data: advanceCashSubCats = [] } = useQuery<SubCat[]>({
@@ -285,6 +287,8 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     setRoomType("single");
     setRoomOccupants([]);
     setOccupantsOpen(false);
+    setCustomSplit(false);
+    setSplitAmounts({});
   }
 
   function resetAndClose() {
@@ -542,6 +546,14 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     }, lang);
   }
 
+  function occupantKey(o: RoomOccupant): string {
+    return o.userId != null ? `u${o.userId}` : `n${o.userName}`;
+  }
+
+  function setSplitAmount(o: RoomOccupant, value: string) {
+    setSplitAmounts((prev) => ({ ...prev, [occupantKey(o)]: value }));
+  }
+
   function toggleSelectAllPeople() {
     setRoomOccupants((prev) =>
       prev.length === allParticipants.length
@@ -591,6 +603,45 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
       return;
     }
 
+    // Build CUSTOM split details when the user typed manual per-person amounts
+    // (ported from the mobile expense sheet).
+    const useCustomSplit =
+      customSplit &&
+      (isAccommodationSelected || isPersonPickSelected) &&
+      roomOccupants.length > 0;
+    let splitDetails:
+      | { userId: number | null; userName: string; allocatedRate: number; allocatedAmountLak: number }[]
+      | undefined;
+    if (useCustomSplit) {
+      const total = parseFloat(amountPaid);
+      const shares = roomOccupants.map((o) => ({
+        occupant: o,
+        share: Number(splitAmounts[occupantKey(o)] ?? ""),
+      }));
+      if (shares.some(({ share }) => isNaN(share) || share < 0)) {
+        toast({ variant: "destructive", title: t.modalExpense.enterAmountTitle });
+        return;
+      }
+      const sum = shares.reduce((acc, { share }) => acc + share, 0);
+      if (Math.abs(sum - total) > 0.01) {
+        toast({
+          variant: "destructive",
+          title: t.modalExpense.splitSumMismatch(
+            sum.toLocaleString("en-US"),
+            total.toLocaleString("en-US"),
+          ),
+        });
+        return;
+      }
+      const rate = parseFloat(exchangeRate) || 1;
+      splitDetails = shares.map(({ occupant, share }) => ({
+        userId: occupant.userId,
+        userName: occupant.userName,
+        allocatedRate: total > 0 ? share / total : 0,
+        allocatedAmountLak: Math.round(share * rate * 100) / 100,
+      }));
+    }
+
     createExpense.mutate({
       tripId: trip.id,
       data: {
@@ -612,10 +663,80 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
         // Flight/visa/transport costs picked for several travellers are split
         // evenly across them so each traveller's actual is attributed to their
         // own budget row (accommodation keeps the default proportional split).
-        splitMethod:
-          isPersonPickSelected && roomOccupants.length > 0 ? "EQUAL" : undefined,
+        // When the user typed manual per-person amounts, a CUSTOM split with
+        // explicit details is sent instead (parity with the mobile app).
+        splitMethod: useCustomSplit
+          ? "CUSTOM"
+          : isPersonPickSelected && roomOccupants.length > 0
+            ? "EQUAL"
+            : undefined,
+        splitDetails,
       },
     });
+  }
+
+  function renderSplitSection() {
+    if (roomOccupants.length === 0) return null;
+    const remaining =
+      (parseFloat(amountPaid) || 0) -
+      roomOccupants.reduce((acc, o) => acc + (Number(splitAmounts[occupantKey(o)]) || 0), 0);
+    return (
+      <div className="space-y-2" data-testid="split-section">
+        <Label className="text-xs text-white/50">{t.modalExpense.splitMethodLabel}</Label>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            data-testid="split-method-equal"
+            aria-pressed={!customSplit}
+            onClick={() => setCustomSplit(false)}
+            className={`py-2 rounded-xl border text-sm font-medium transition-all ${
+              !customSplit
+                ? "bg-[#E8FF00]/15 border-[#E8FF00]/50 text-[#E8FF00]"
+                : "bg-white/5 border-white/10 text-white/50 hover:border-white/20"
+            }`}
+          >
+            {t.modalExpense.splitEqual}
+          </button>
+          <button
+            type="button"
+            data-testid="split-method-custom"
+            aria-pressed={customSplit}
+            onClick={() => setCustomSplit(true)}
+            className={`py-2 rounded-xl border text-sm font-medium transition-all ${
+              customSplit
+                ? "bg-[#E8FF00]/15 border-[#E8FF00]/50 text-[#E8FF00]"
+                : "bg-white/5 border-white/10 text-white/50 hover:border-white/20"
+            }`}
+          >
+            {t.modalExpense.splitCustom}
+          </button>
+        </div>
+        {customSplit && (
+          <div className="space-y-1.5">
+            {roomOccupants.map((o) => (
+              <div key={occupantKey(o)} className="flex items-center gap-2">
+                <span className="flex-1 min-w-0 truncate text-xs text-white/70">
+                  {occupantLabel(o)}
+                </span>
+                <Input
+                  data-testid={`split-amount-${o.userName}`}
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  value={splitAmounts[occupantKey(o)] ?? ""}
+                  onChange={(e) => setSplitAmount(o, e.target.value)}
+                  placeholder={t.modalExpense.splitAmountPlaceholder}
+                  className="w-32 bg-white/5 border-white/15 text-right text-sm"
+                />
+              </div>
+            ))}
+            <p className="text-[11px] text-white/40 text-right" data-testid="split-remaining">
+              {t.modalExpense.splitRemaining(remaining.toLocaleString("en-US"))}
+            </p>
+          </div>
+        )}
+      </div>
+    );
   }
 
   async function handleRetryScan() {
@@ -853,7 +974,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
             {/* Category */}
             <div className="space-y-1.5">
               <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">{t.modalExpense.mainCategoryLabel}</Label>
-              <Select value={categoryId} onValueChange={(v) => { setCategoryId(v); setAdvanceCashSubCategoryId(null); setAdvanceCashSubCategoryCustom(""); setSubCatOpen(false); setRoomOccupants([]); setOccupantsOpen(false); }}>
+              <Select value={categoryId} onValueChange={(v) => { setCategoryId(v); setAdvanceCashSubCategoryId(null); setAdvanceCashSubCategoryCustom(""); setSubCatOpen(false); setRoomOccupants([]); setOccupantsOpen(false); setCustomSplit(false); setSplitAmounts({}); }}>
                 <SelectTrigger className="expense-modal-input" data-testid="select-category">
                   <SelectValue placeholder={t.modalExpense.categoryPlaceholder} />
                 </SelectTrigger>
@@ -1056,6 +1177,8 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                   )
                 )}
 
+                {renderSplitSection()}
+
                 {/* Overseas allowance per occupant (always visible when overseas + occupants selected) */}
                 {isOverseas && roomOccupants.length > 0 && (
                   <div className="space-y-1">
@@ -1161,6 +1284,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                   )}
                 </div>
                 <p className="text-[11px] text-white/40">{t.modalExpense.personPickHint}</p>
+                {renderSplitSection()}
               </div>
             )}
 

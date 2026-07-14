@@ -49,6 +49,7 @@ jest.mock("@tanstack/react-query", () => ({
     setQueryData: mockSetQueryData,
     invalidateQueries: mockInvalidateQueries,
   }),
+  useQuery: () => ({ data: [], isLoading: false }),
 }));
 
 jest.mock("expo-router", () => ({

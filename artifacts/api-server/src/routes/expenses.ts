@@ -47,7 +47,7 @@ import {
 import { computeBudgetWarning } from "@workspace/budget";
 import { validateExpenseDate } from "../lib/dateValidation";
 import { rejectPlaceholderForeignRate } from "../lib/foreignRate";
-import { calculateSplit, type SplitDetail } from "../lib/roomSplit";
+import { calculateSplit, InvalidCustomSplitError, type SplitDetail } from "../lib/roomSplit";
 import {
   ObjectNotFoundError,
   ObjectStorageService,
@@ -347,9 +347,18 @@ router.post(
 
     const postSplitMethod = data.splitMethod ?? "PROPORTIONAL";
     const postTripParticipants = (trip.participants as { userId: number | null; userName: string; role: string; accommodationRate: number }[] | null) ?? [];
-    const postSplitDetails: SplitDetail[] | null = data.roomOccupants && data.roomOccupants.length > 0
-      ? calculateSplit(amountLak, data.roomOccupants, postSplitMethod, postTripParticipants, (data.splitDetails as SplitDetail[] | undefined) ?? null)
-      : null;
+    let postSplitDetails: SplitDetail[] | null = null;
+    if (data.roomOccupants && data.roomOccupants.length > 0) {
+      try {
+        postSplitDetails = calculateSplit(amountLak, data.roomOccupants, postSplitMethod, postTripParticipants, (data.splitDetails as SplitDetail[] | undefined) ?? null);
+      } catch (err) {
+        if (err instanceof InvalidCustomSplitError) {
+          res.status(422).json({ error: "INVALID_CUSTOM_SPLIT", detail: err.message });
+          return;
+        }
+        throw err;
+      }
+    }
 
     if (data.isNoBill && trip.noBillLimitLak != null) {
       const [agg] = await db
@@ -589,7 +598,15 @@ router.patch(
     if (patchShouldRecalculate) {
       if (patchNextRoomOccupants && patchNextRoomOccupants.length > 0) {
         const patchTripParticipants = (trip.participants as { userId: number | null; userName: string; role: string; accommodationRate: number }[] | null) ?? [];
-        patchSplitDetails = calculateSplit(amountLak, patchNextRoomOccupants, patchNextSplitMethod, patchTripParticipants, (data.splitDetails as SplitDetail[] | undefined) ?? null);
+        try {
+          patchSplitDetails = calculateSplit(amountLak, patchNextRoomOccupants, patchNextSplitMethod, patchTripParticipants, (data.splitDetails as SplitDetail[] | undefined) ?? null);
+        } catch (err) {
+          if (err instanceof InvalidCustomSplitError) {
+            res.status(422).json({ error: "INVALID_CUSTOM_SPLIT", detail: err.message });
+            return;
+          }
+          throw err;
+        }
       } else {
         patchSplitDetails = null;
       }
