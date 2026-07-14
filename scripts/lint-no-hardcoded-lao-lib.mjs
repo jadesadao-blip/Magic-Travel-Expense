@@ -30,6 +30,7 @@
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
+import { scanComments } from "./lint-comment-scanner.mjs";
 
 const LAO = /[\u0E80-\u0EFF]/;
 const ALLOW_MARKER = /\/\/\s*i18n-data\b|\/\*\s*i18n-data\b[\s\S]*?\*\//;
@@ -59,6 +60,10 @@ const TRIGGERS = [
  * whether that line carried a comment matching `markerRe` (defaults to the
  * `i18n-data` allow marker).
  *
+ * The tokenizer state machine itself lives in `lint-comment-scanner.mjs`
+ * (shared with the testId-drift guard); this is a thin per-line, marker-aware
+ * adapter over it.
+ *
  * @param {string} src
  * @param {RegExp} [markerRe] pattern matched against each comment's text
  * @returns {{ code: string, hadMarker: boolean }[]}
@@ -68,8 +73,6 @@ export function stripComments(src, markerRe = ALLOW_MARKER) {
   const lines = [];
   let code = "";
   let hadMarker = false;
-  let i = 0;
-  let state = "code"; // code | line-comment | block-comment | sq | dq | tpl
   let comment = "";
 
   const checkMarker = () => {
@@ -83,91 +86,30 @@ export function stripComments(src, markerRe = ALLOW_MARKER) {
     comment = "";
   };
 
-  while (i < src.length) {
-    const ch = src[i];
-    const next = src[i + 1];
-
-    if (ch === "\n") {
-      if (state === "line-comment") {
-        checkMarker();
-        state = "code";
-      }
+  scanComments(src, {
+    code: (ch) => {
+      code += ch;
+    },
+    commentOpen: (open) => {
+      comment = open;
+    },
+    commentChar: (ch) => {
+      comment += ch;
+    },
+    commentClose: () => {
+      comment += "*/";
+      checkMarker();
+    },
+    newline: (endedLineComment) => {
+      if (endedLineComment) checkMarker();
       pushLine();
-      i++;
-      continue;
-    }
+    },
+    eof: (inLineComment) => {
+      if (inLineComment) checkMarker();
+      pushLine();
+    },
+  });
 
-    switch (state) {
-      case "code":
-        if (ch === "/" && next === "/") {
-          state = "line-comment";
-          comment = "//";
-          i += 2;
-        } else if (ch === "/" && next === "*") {
-          state = "block-comment";
-          comment = "/*";
-          i += 2;
-        } else if (ch === "'") {
-          state = "sq";
-          code += ch;
-          i++;
-        } else if (ch === '"') {
-          state = "dq";
-          code += ch;
-          i++;
-        } else if (ch === "`") {
-          state = "tpl";
-          code += ch;
-          i++;
-        } else {
-          code += ch;
-          i++;
-        }
-        break;
-
-      case "line-comment":
-        comment += ch;
-        i++;
-        break;
-
-      case "block-comment":
-        comment += ch;
-        if (ch === "*" && next === "/") {
-          comment += "/";
-          checkMarker();
-          state = "code";
-          i += 2;
-        } else {
-          i++;
-        }
-        break;
-
-      case "sq":
-      case "dq":
-      case "tpl": {
-        code += ch;
-        const quote = state === "sq" ? "'" : state === "dq" ? '"' : "`";
-        if (ch === "\\") {
-          // keep escaped char verbatim
-          if (next !== undefined) {
-            code += next;
-            i += 2;
-          } else {
-            i++;
-          }
-        } else if (ch === quote) {
-          state = "code";
-          i++;
-        } else {
-          i++;
-        }
-        break;
-      }
-    }
-  }
-
-  if (state === "line-comment") checkMarker();
-  pushLine();
   return lines;
 }
 

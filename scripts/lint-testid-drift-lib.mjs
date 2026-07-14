@@ -41,6 +41,7 @@
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
+import { scanComments } from "./lint-comment-scanner.mjs";
 
 /**
  * @typedef {Object} GuardConfig
@@ -182,70 +183,33 @@ async function collectUses(files) {
  * Blank out comment contents while PRESERVING offsets and newlines, so
  * docblocks that mention testids for readability are ignored but the line
  * numbers of real matches stay correct. String contents are kept verbatim.
+ *
+ * The tokenizer state machine itself lives in `lint-comment-scanner.mjs`
+ * (shared with the hardcoded-Lao guard); this is a thin offset-preserving
+ * adapter over it.
  * @param {string} src
  * @returns {string}
  */
 function blankComments(src) {
   let out = "";
-  let state = "code"; // code | line-comment | block-comment | sq | dq | tpl
-  let i = 0;
-  while (i < src.length) {
-    const ch = src[i];
-    const next = src[i + 1];
-    if (ch === "\n") {
-      if (state === "line-comment") state = "code";
+  scanComments(src, {
+    code: (ch) => {
+      out += ch;
+    },
+    commentOpen: () => {
+      out += "  ";
+    },
+    commentChar: () => {
+      out += " ";
+    },
+    commentClose: () => {
+      out += "  ";
+    },
+    newline: () => {
       out += "\n";
-      i++;
-      continue;
-    }
-    switch (state) {
-      case "code":
-        if (ch === "/" && next === "/") {
-          state = "line-comment";
-          out += "  ";
-          i += 2;
-        } else if (ch === "/" && next === "*") {
-          state = "block-comment";
-          out += "  ";
-          i += 2;
-        } else {
-          if (ch === "'") state = "sq";
-          else if (ch === '"') state = "dq";
-          else if (ch === "`") state = "tpl";
-          out += ch;
-          i++;
-        }
-        break;
-      case "line-comment":
-        out += " ";
-        i++;
-        break;
-      case "block-comment":
-        if (ch === "*" && next === "/") {
-          state = "code";
-          out += "  ";
-          i += 2;
-        } else {
-          out += " ";
-          i++;
-        }
-        break;
-      case "sq":
-      case "dq":
-      case "tpl": {
-        const quote = state === "sq" ? "'" : state === "dq" ? '"' : "`";
-        if (ch === "\\" && next !== undefined) {
-          out += ch + next;
-          i += 2;
-        } else {
-          if (ch === quote) state = "code";
-          out += ch;
-          i++;
-        }
-        break;
-      }
-    }
-  }
+    },
+    eof: () => {},
+  });
   return out;
 }
 
