@@ -119,13 +119,28 @@ interface MockState {
   lastExpenseBody: Record<string, unknown> | null;
   /** Number of DELETE /exchanges/:id requests that reached the mock. */
   deleteCount: number;
+  /** Number of POST …/exchanges (create) requests that reached the mock. */
+  postCount: number;
+  /** Number of PATCH /exchanges/:id (edit) requests that reached the mock. */
+  patchCount: number;
   /**
    * When set, PATCH/DELETE on an exchange answer the server's "rate in use"
    * guard: 422 { code: EXCHANGE_RATE_IN_USE, currencies } and the state is
    * NOT mutated — mirroring artifacts/api-server/src/routes/external.ts.
    */
   rateInUseCurrencies: string[] | null;
+  /**
+   * When true, POST (create) and PATCH (edit) answer a PLAIN 422 without the
+   * EXCHANGE_RATE_IN_USE code — the server's "from-currency has no usable
+   * LAK rate" rejection — and the state is NOT mutated. Mirrors the mobile
+   * suite's setupMocks({ plain422 }) in
+   * artifacts/expense-tracker-mobile/e2e/external-exchange-rate-in-use.spec.ts.
+   */
+  plain422: boolean;
 }
+
+/** The plain 422 body: an error message but NO EXCHANGE_RATE_IN_USE code. */
+const PLAIN_422_BODY = JSON.stringify({ error: "no usable rate" });
 
 // The effective-rate and cash-balance math is NOT mirrored here: the mock
 // imports the exact implementation the server uses (@workspace/currency,
@@ -204,7 +219,10 @@ async function setupMocks(
     nextId: 501,
     lastExpenseBody: null,
     deleteCount: 0,
+    postCount: 0,
+    patchCount: 0,
     rateInUseCurrencies: null,
+    plain422: false,
   };
   seed?.(state);
 
@@ -247,6 +265,17 @@ async function setupMocks(
   await page.route(`**/api/external/trips/${TRIP_ID}/exchanges`, (route) => {
     if (route.request().method() !== "POST") {
       route.continue();
+      return;
+    }
+    state.postCount++;
+    if (state.plain422) {
+      // Plain 422 without the EXCHANGE_RATE_IN_USE code: the from-currency
+      // has no usable LAK rate. State is NOT mutated.
+      route.fulfill({
+        status: 422,
+        contentType: "application/json",
+        body: PLAIN_422_BODY,
+      });
       return;
     }
     const body = JSON.parse(route.request().postData() ?? "{}") as {
@@ -297,6 +326,16 @@ async function setupMocks(
       return;
     }
     if (method === "PATCH") {
+      state.patchCount++;
+      if (state.plain422) {
+        // Plain 422 without the EXCHANGE_RATE_IN_USE code — see plain422 doc.
+        route.fulfill({
+          status: 422,
+          contentType: "application/json",
+          body: PLAIN_422_BODY,
+        });
+        return;
+      }
       const body = JSON.parse(route.request().postData() ?? "{}") as Partial<{
         fromCurrency: string;
         amountGiven: number;
@@ -727,6 +766,111 @@ test.describe("External trip: cash exchange flow (web)", () => {
     await expect(
       page.getByText(t.external.exchangeSaveFail, { exact: true }),
     ).not.toBeVisible();
+
+    // The row keeps its original amounts and the balances are untouched.
+    await expect(row).toContainText("100 USD");
+    await expect(row).toContainText("3,500 THB");
+    await expect(page.getByTestId("exchange-rate-501")).toHaveText(
+      t.external.exchangeDerivedRate("USD", "THB", "35"),
+    );
+    await expect(page.getByTestId("balance-USD")).toContainText("900");
+    await expect(page.getByTestId("balance-THB")).toContainText("3,500");
+  });
+
+  test("create rejected with a plain 422 shows the no-usable-rate warning; form stays open, no new row", async ({
+    page,
+  }) => {
+    // The server can also refuse a save with a PLAIN 422 (no
+    // EXCHANGE_RATE_IN_USE code) when the from-currency has no usable LAK
+    // rate. The card's catch must fall back to the SPECIFIC
+    // exchangeNoRateFrom(fromCurrency) toast — never the generic
+    // exchangeSaveFail — mirroring the mobile proof in
+    // artifacts/expense-tracker-mobile/e2e/external-exchange-rate-in-use.spec.ts.
+    const state = await setupMocks(page, [{ currency: "USD", rate: 20_000 }]);
+    state.plain422 = true;
+    await openDetailPage(page);
+
+    // Before: only the brought USD cash, empty exchange list.
+    await expect(page.getByTestId("balance-USD")).toContainText("1,000");
+    await expect(page.getByText(t.external.exchangeNoExchanges)).toBeVisible();
+
+    // Add form defaults: From = dominant cash currency (USD), To = THB.
+    await page.getByTestId("button-add-exchange").click();
+    await expect(page.getByTestId("form-exchange")).toBeVisible();
+    await expect(page.getByTestId("select-exchange-from")).toContainText("USD");
+    await page.getByTestId("input-exchange-given").fill("100");
+    await page.getByTestId("input-exchange-received").fill("3500");
+    await page.getByTestId("button-save-exchange").click();
+
+    // The SPECIFIC no-usable-LAK-rate toast, naming the from-currency.
+    await expect(
+      page.getByText(t.external.exchangeNoRateFrom("USD"), { exact: true }),
+    ).toBeVisible({ timeout: 10_000 });
+    // And NOT the generic save-failed or coded rate-in-use messages.
+    await expect(
+      page.getByText(t.external.exchangeSaveFail, { exact: true }),
+    ).not.toBeVisible();
+    await expect(
+      page.getByText(t.external.exchangeRateInUse("USD"), { exact: true }),
+    ).not.toBeVisible();
+    // The toast came from the server's 422, not client-side validation.
+    expect(state.postCount).toBe(1);
+
+    // The form stays open after the failed save (only success closes it).
+    await expect(page.getByTestId("form-exchange")).toBeVisible();
+
+    // No new row appeared and the balances are unchanged.
+    expect(state.exchanges).toHaveLength(0);
+    await expect(page.locator('[data-testid^="row-exchange-"]')).toHaveCount(0);
+    await expect(page.getByTestId("balance-USD")).toContainText("1,000");
+    await expect(page.getByTestId("balance-THB")).not.toBeVisible();
+  });
+
+  test("edit rejected with a plain 422 shows the no-usable-rate warning; form stays open, state unchanged", async ({
+    page,
+  }) => {
+    // Same plain-422 scenario through the EDIT form (PATCH). The create and
+    // edit branches of handleSave share one catch, but a regression limited
+    // to the update mutation hook (e.g. throwing a non-ApiError) would only
+    // show here — so it needs its own proof.
+    const state = await setupMocks(
+      page,
+      [{ currency: "USD", rate: 20_000 }],
+      seedExchange,
+    );
+    state.plain422 = true;
+    await openDetailPage(page);
+
+    const row = page.getByTestId("row-exchange-501");
+    await expect(row).toBeVisible();
+    await expect(page.getByTestId("balance-USD")).toContainText("900");
+    await expect(page.getByTestId("balance-THB")).toContainText("3,500");
+
+    // Pencil → the form opens pre-filled; change both amounts and save.
+    await page.getByTestId("button-edit-exchange-501").click();
+    await expect(page.getByTestId("form-exchange")).toBeVisible();
+    await page.getByTestId("input-exchange-given").fill("200");
+    await page.getByTestId("input-exchange-received").fill("7400");
+    await page.getByTestId("button-save-exchange").click();
+
+    // The SPECIFIC no-usable-LAK-rate toast, naming the from-currency.
+    await expect(
+      page.getByText(t.external.exchangeNoRateFrom("USD"), { exact: true }),
+    ).toBeVisible({ timeout: 10_000 });
+    // And NOT the generic save-failed or coded rate-in-use messages.
+    await expect(
+      page.getByText(t.external.exchangeSaveFail, { exact: true }),
+    ).not.toBeVisible();
+    await expect(
+      page.getByText(t.external.exchangeRateInUse("THB"), { exact: true }),
+    ).not.toBeVisible();
+    // The toast came from the server's 422, not client-side validation.
+    expect(state.patchCount).toBe(1);
+
+    // The form stays open after the failed save (only success closes it).
+    await expect(page.getByTestId("form-exchange")).toBeVisible();
+    await page.getByTestId("button-cancel-exchange").click();
+    await expect(page.getByTestId("form-exchange")).not.toBeVisible();
 
     // The row keeps its original amounts and the balances are untouched.
     await expect(row).toContainText("100 USD");
