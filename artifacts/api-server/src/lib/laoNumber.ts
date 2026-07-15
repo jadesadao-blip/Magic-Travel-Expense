@@ -24,7 +24,7 @@ function groupToWords(n: number): string {
 }
 
 /**
- * Converts an integer amount to Lao words (used for the "ຂຽນເປັນໂຕໜັງສື"
+ * Converts an integer amount to Lao words (used for the "ຂຽນເປັນຕົວໜັງສື"
  * certification line). Groups by million (ລ້ານ) and applies the Lao special
  * cases for tens (ສິບ/ຊາວ) and the unit "ເອັດ".
  */

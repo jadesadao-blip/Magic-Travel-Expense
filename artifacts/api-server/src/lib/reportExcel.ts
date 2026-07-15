@@ -265,7 +265,7 @@ function addCompanyHeader(
   };
 
   merged("ສາທາລະນະລັດ ປະຊາທິປະໄຕ ປະຊາຊົນລາວ", center, true);
-  merged("ສັນຕິພາບ ເອກະລາດ ປະຊາທິປະໄຕ ເອກະພາບ ວັດທະນາຖາວອນ", center);
+  merged("ສັນຕິພາບ ເອກະລາດ ປະຊາທິປະໄຕ ເອກະພາບ ວັດທະນະຖາວອນ", center);
   merged("--------==== oOo ====--------", center);
   ws.addRow([]);
   merged(company.companyName, right, true);
@@ -503,7 +503,7 @@ function buildCertificateSheet(wb: ExcelJS.Workbook, model: TripReportModel): vo
     if (c === 5 || c === 6) cell.numFmt = FCY_FMT;
   });
 
-  const wordsRow = ws.addRow([`ຂຽນເປັນໂຕໜັງສື: ${lakInWords(totalLak)}`]);
+  const wordsRow = ws.addRow([`ຂຽນເປັນຕົວໜັງສື: ${lakInWords(totalLak)}`]);
   ws.mergeCells(wordsRow.number, 1, wordsRow.number, LAST_COL);
   wordsRow.getCell(1).font = { name: LAO_FONT, italic: true };
 

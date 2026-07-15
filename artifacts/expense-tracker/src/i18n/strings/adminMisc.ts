@@ -15,7 +15,7 @@ export const adminMiscLo = {
   companyInfoHeading: "ຂໍ້ມູນບໍລິສັດ (Company Info)",
   companyInfoDesc: "ຂໍ້ມູນນີ້ຈະສະແດງຢູ່ຫົວເອກະສານ ບົດລາຍງານ (PDF / Excel)",
   companyNameLabel: "ຊື່ບໍລິສັດ",
-  companyNamePlaceholder: "ບໍລິສັດ ເອເຊຍລົງທືນ, ພັດທະນາ ແລະ ກໍ່ສ້າງ ຈໍາກັດຜູ້ດຽວ",
+  companyNamePlaceholder: "ບໍລິສັດ ເອເຊຍລົງທຶນ, ພັດທະນາ ແລະ ກໍ່ສ້າງ ຈໍາກັດຜູ້ດຽວ",
   addressLabel: "ທີ່ຢູ່",
   addressPlaceholder: "ຕຶກ NNN ຊັ້ນ 5 ບ້ານໂພນສີນວນ ເມືອງສີສັດຕະນາກ ນະຄອນຫຼວງ",
   phoneLabel: "ໂທລະສັບ",

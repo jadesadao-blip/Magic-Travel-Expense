@@ -11,7 +11,7 @@ export interface CompanyInfo {
 // Official AIDC defaults — used when an admin has not yet set the value in the
 // company_settings table. Stored as individual key/value rows.
 export const COMPANY_DEFAULTS: CompanyInfo = {
-  companyName: "ບໍລິສັດ ເອເຊຍລົງທືນ, ພັດທະນາ ແລະ ກໍ່ສ້າງ ຈໍາກັດຜູ້ດຽວ",
+  companyName: "ບໍລິສັດ ເອເຊຍລົງທຶນ, ພັດທະນາ ແລະ ກໍ່ສ້າງ ຈໍາກັດຜູ້ດຽວ",
   companyAddress: "ຕຶກ NNN ຊັ້ນ 5 ບ້ານໂພນສີນວນ ເມືອງສີສັດຕະນາກ ນະຄອນຫຼວງ",
   companyPhone: "021 410 051",
   companyFax: "021 410 050",
