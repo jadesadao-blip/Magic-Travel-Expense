@@ -200,16 +200,14 @@ describe("PerDiemSection — loading and empty states", () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it("shows the disabled message when enabled=false", () => {
-    renderSection(makeSummary({ enabled: false, byUser: [] }));
-    expect(
-      screen.getByText("Per diem ຖືກປິດໃຊ້ງານສຳລັບການເດີນທາງນີ້"),
-    ).toBeInTheDocument();
+  it("renders nothing when enabled=false (section hidden, no manual controls)", () => {
+    const { container } = renderSection(makeSummary({ enabled: false, byUser: [] }));
+    expect(container.firstChild).toBeNull();
   });
 
-  it("shows the empty-state message when enabled but no records", () => {
-    renderSection(makeSummary({ byUser: [] }));
-    expect(screen.getByText("ຍັງບໍ່ມີຂໍ້ມູນ per diem")).toBeInTheDocument();
+  it("renders nothing when enabled but no records yet (per-diem is auto-generated server-side)", () => {
+    const { container } = renderSection(makeSummary({ byUser: [] }));
+    expect(container.firstChild).toBeNull();
   });
 });
 
@@ -942,242 +940,26 @@ describe("PerDiemSection — rate edit flow", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Tests: generate button
+// Tests: generate button removed (per-diem is auto-generated server-side)
 // ---------------------------------------------------------------------------
 
-describe("PerDiemSection — generate button", () => {
+describe("PerDiemSection — no manual generate button", () => {
   beforeEach(() => {
     mockGenerateMutateAsync.mockClear();
-    mockInvalidateQueries.mockClear();
-    mockToast.mockClear();
   });
 
-  it("button is not rendered when enabled=false", () => {
+  it("does not render a generate button even when records exist", () => {
+    renderSection(makeSummary());
+    expect(screen.queryByTestId("button-generate-per-diem")).toBeNull();
+  });
+
+  it("does not render a generate button when enabled=false", () => {
     renderSection(makeSummary({ enabled: false, byUser: [] }));
     expect(screen.queryByTestId("button-generate-per-diem")).toBeNull();
   });
 
-  it("calls generateMutation.mutateAsync with { tripId: 10 } when clicked", async () => {
-    mockGenerateMutateAsync.mockResolvedValue({ generated: 3 });
-    renderSection(makeSummary({ byUser: [] }));
-
-    fireEvent.click(screen.getByTestId("button-generate-per-diem"));
-
-    await waitFor(() =>
-      expect(mockGenerateMutateAsync).toHaveBeenCalledWith({ tripId: 10 }),
-    );
-  });
-
-  it("shows the success toast with the generated count on success", async () => {
-    mockGenerateMutateAsync.mockResolvedValue({ generated: 5 });
-    renderSection(makeSummary({ byUser: [] }));
-
-    fireEvent.click(screen.getByTestId("button-generate-per-diem"));
-
-    await waitFor(() =>
-      expect(mockToast).toHaveBeenCalledWith(
-        expect.objectContaining({
-          description: "ສ້າງ 5 ລາຍການ",
-        }),
-      ),
-    );
-    expect(mockToast).not.toHaveBeenCalledWith(
-      expect.objectContaining({ variant: "destructive" }),
-    );
-  });
-
-  it("shows the destructive toast when generateMutation.mutateAsync rejects", async () => {
-    mockGenerateMutateAsync.mockRejectedValue(new Error("server error"));
-    renderSection(makeSummary({ byUser: [] }));
-
-    fireEvent.click(screen.getByTestId("button-generate-per-diem"));
-
-    await waitFor(() =>
-      expect(mockToast).toHaveBeenCalledWith(
-        expect.objectContaining({ variant: "destructive" }),
-      ),
-    );
-  });
-
-  it("disables the generate button while isPending is true", () => {
-    mockUseGeneratePerDiem.mockReturnValue({
-      mutateAsync: mockGenerateMutateAsync,
-      isPending: true,
-    });
-    renderSection(makeSummary({ byUser: [] }));
-
-    const btn = screen.getByTestId("button-generate-per-diem");
-    expect(btn).toBeDisabled();
-  });
-
-  it("shows the loader icon inside the generate button while isPending is true", () => {
-    mockUseGeneratePerDiem.mockReturnValue({
-      mutateAsync: mockGenerateMutateAsync,
-      isPending: true,
-    });
-    renderSection(makeSummary({ byUser: [] }));
-
-    const btn = screen.getByTestId("button-generate-per-diem");
-    expect(btn.querySelector('[data-testid="icon-loader"]')).not.toBeNull();
-  });
-
-  it("hides the loader icon and shows the refresh icon when isPending is false", () => {
-    renderSection(makeSummary({ byUser: [] }));
-
-    const btn = screen.getByTestId("button-generate-per-diem");
-    expect(btn.querySelector('[data-testid="icon-loader"]')).toBeNull();
-    expect(btn.querySelector('[data-testid="icon-refresh"]')).not.toBeNull();
-  });
-
-  it("button is disabled mid-flight while a slow mutateAsync is in progress", async () => {
-    let resolveGenerate!: (v: { generated: number }) => void;
-    const slowPromise = new Promise<{ generated: number }>((res) => {
-      resolveGenerate = res;
-    });
-    mockGenerateMutateAsync.mockReturnValue(slowPromise);
-
-    mockUseGetTripPerDiem.mockReturnValue({
-      data: makeSummary({ byUser: [] }),
-      isLoading: false,
-      error: null,
-    });
-
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
-
-    const { rerender } = render(
-      <QueryClientProvider client={queryClient}>
-        <PerDiemSection tripId={10} />
-      </QueryClientProvider>,
-    );
-
-    fireEvent.click(screen.getByTestId("button-generate-per-diem"));
-
-    mockUseGeneratePerDiem.mockReturnValue({
-      mutateAsync: mockGenerateMutateAsync,
-      isPending: true,
-    });
-
-    rerender(
-      <QueryClientProvider client={queryClient}>
-        <PerDiemSection tripId={10} />
-      </QueryClientProvider>,
-    );
-
-    expect(screen.getByTestId("button-generate-per-diem")).toBeDisabled();
-
-    resolveGenerate({ generated: 2 });
-    await slowPromise;
-  });
-
-  it("button is re-enabled after mutateAsync resolves and isPending returns to false", async () => {
-    let resolveGenerate!: (v: { generated: number }) => void;
-    const slowPromise = new Promise<{ generated: number }>((res) => {
-      resolveGenerate = res;
-    });
-    mockGenerateMutateAsync.mockReturnValue(slowPromise);
-
-    mockUseGetTripPerDiem.mockReturnValue({
-      data: makeSummary({ byUser: [] }),
-      isLoading: false,
-      error: null,
-    });
-
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
-
-    const { rerender } = render(
-      <QueryClientProvider client={queryClient}>
-        <PerDiemSection tripId={10} />
-      </QueryClientProvider>,
-    );
-
-    fireEvent.click(screen.getByTestId("button-generate-per-diem"));
-
-    mockUseGeneratePerDiem.mockReturnValue({
-      mutateAsync: mockGenerateMutateAsync,
-      isPending: true,
-    });
-
-    rerender(
-      <QueryClientProvider client={queryClient}>
-        <PerDiemSection tripId={10} />
-      </QueryClientProvider>,
-    );
-
-    expect(screen.getByTestId("button-generate-per-diem")).toBeDisabled();
-
-    resolveGenerate({ generated: 2 });
-    await slowPromise;
-
-    mockUseGeneratePerDiem.mockReturnValue({
-      mutateAsync: mockGenerateMutateAsync,
-      isPending: false,
-    });
-
-    rerender(
-      <QueryClientProvider client={queryClient}>
-        <PerDiemSection tripId={10} />
-      </QueryClientProvider>,
-    );
-
-    expect(screen.getByTestId("button-generate-per-diem")).not.toBeDisabled();
-  });
-
-  it("button is re-enabled after mutateAsync rejects and isPending returns to false", async () => {
-    let rejectGenerate!: (err: Error) => void;
-    const slowPromise = new Promise<{ generated: number }>((_res, rej) => {
-      rejectGenerate = rej;
-    });
-    mockGenerateMutateAsync.mockReturnValue(slowPromise);
-
-    mockUseGetTripPerDiem.mockReturnValue({
-      data: makeSummary({ byUser: [] }),
-      isLoading: false,
-      error: null,
-    });
-
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
-
-    const { rerender } = render(
-      <QueryClientProvider client={queryClient}>
-        <PerDiemSection tripId={10} />
-      </QueryClientProvider>,
-    );
-
-    fireEvent.click(screen.getByTestId("button-generate-per-diem"));
-
-    mockUseGeneratePerDiem.mockReturnValue({
-      mutateAsync: mockGenerateMutateAsync,
-      isPending: true,
-    });
-
-    rerender(
-      <QueryClientProvider client={queryClient}>
-        <PerDiemSection tripId={10} />
-      </QueryClientProvider>,
-    );
-
-    expect(screen.getByTestId("button-generate-per-diem")).toBeDisabled();
-
-    rejectGenerate(new Error("server error"));
-    await slowPromise.catch(() => {});
-
-    mockUseGeneratePerDiem.mockReturnValue({
-      mutateAsync: mockGenerateMutateAsync,
-      isPending: false,
-    });
-
-    rerender(
-      <QueryClientProvider client={queryClient}>
-        <PerDiemSection tripId={10} />
-      </QueryClientProvider>,
-    );
-
-    expect(screen.getByTestId("button-generate-per-diem")).not.toBeDisabled();
+  it("never calls the generate mutation on render", () => {
+    renderSection(makeSummary());
+    expect(mockGenerateMutateAsync).not.toHaveBeenCalled();
   });
 });

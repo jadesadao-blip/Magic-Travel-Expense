@@ -123,4 +123,5 @@
 - [e2e seeded departments must be canonical](e2e-seeded-departments-canonical.md) — server 422s free-text departments; pick two DEPARTMENTS values, restore originals in finally.
 - [Shared e2e lint engines](shared-e2e-lint-engines.md) — Lao-literal & testid-drift guard engines live in scripts/lint-*-lib.mjs; fix parsers there, never in per-artifact wrappers.
 - [Web e2e server-crash watchdog](e2e-server-crash-watchdog.md) — webServer restart loop + health-probe reporter SIGINT-aborts on true server death; read /tmp/e2e-expense-tracker-results.json for full-run verdicts.
+- [Null-cat expenses → reserve](null-category-expenses-reserve.md) — attribution folds category_id-NULL expenses onto the reserve row; web Per Diem section has no manual generate button (auto-generated).
 - [Mobile jest TZ pinning](mobile-jest-tz-globalsetup.md) — date suites need UTC-negative TZ; pinned via jest globalSetup so bare `npx jest` matches `pnpm test`; do not remove.

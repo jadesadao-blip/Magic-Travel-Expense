@@ -3,7 +3,6 @@ import { format, parseISO } from "date-fns";
 import {
   useGetTripPerDiem,
   getGetTripPerDiemQueryKey,
-  useGeneratePerDiem,
   usePatchPerDiemRecord,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -13,7 +12,6 @@ import {
   ChevronDown,
   ChevronRight,
   Loader2,
-  RefreshCw,
   UserCheck,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -65,28 +63,10 @@ export default function PerDiemSection({ tripId }: PerDiemSectionProps) {
     query: { enabled: !!tripId, queryKey: getGetTripPerDiemQueryKey(tripId) },
   });
 
-  const generateMutation = useGeneratePerDiem();
   const patchMutation = usePatchPerDiemRecord();
 
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: getGetTripPerDiemQueryKey(tripId) });
-
-  const handleGenerate = async () => {
-    try {
-      const result = await generateMutation.mutateAsync({ tripId });
-      toast({
-        title: t.cardPerDiem.generateSuccessTitle,
-        description: t.cardPerDiem.generateSuccessDesc(result.generated),
-      });
-      await invalidate();
-    } catch {
-      toast({
-        variant: "destructive",
-        title: t.common.errorTitle,
-        description: t.cardPerDiem.generateFailDesc,
-      });
-    }
-  };
 
   const handleToggleHalfDay = async (recordId: number, current: boolean) => {
     try {
@@ -164,41 +144,19 @@ export default function PerDiemSection({ tripId }: PerDiemSectionProps) {
 
   const hasRecords = data.byUser.length > 0;
 
+  // Per-diem records are generated automatically by the server (on trip
+  // activation / plan edits), so when there is nothing to show — per-diem
+  // disabled or no records yet — the whole section stays hidden instead of
+  // prompting the user to generate anything manually.
+  if (!data.enabled || !hasRecords) {
+    return null;
+  }
+
   return (
     <div className="space-y-3" data-testid="per-diem-section">
       <div className="flex items-center justify-between">
         <h3 className="font-bold">{t.cardPerDiem.title}</h3>
-        {data.enabled && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={handleGenerate}
-            disabled={generateMutation.isPending}
-            data-testid="button-generate-per-diem"
-            className="h-8 text-xs gap-1.5"
-          >
-            {generateMutation.isPending ? (
-              <Loader2 className="w-3 h-3 animate-spin" />
-            ) : (
-              <RefreshCw className="w-3 h-3" />
-            )}
-            {hasRecords ? t.cardPerDiem.regenerate : t.cardPerDiem.generate}
-          </Button>
-        )}
       </div>
-
-      {!data.enabled && (
-        <div className="bg-muted/50 rounded-xl border border-border/50 p-4 text-center">
-          <p className="text-sm text-muted-foreground">{t.cardPerDiem.disabled}</p>
-        </div>
-      )}
-
-      {data.enabled && !hasRecords && (
-        <div className="bg-muted/50 rounded-xl border border-border/50 p-4 text-center">
-          <p className="text-sm text-muted-foreground mb-2">{t.cardPerDiem.empty}</p>
-          <p className="text-xs text-muted-foreground">{t.cardPerDiem.emptyHint}</p>
-        </div>
-      )}
 
       {data.enabled && hasRecords && (
         <>

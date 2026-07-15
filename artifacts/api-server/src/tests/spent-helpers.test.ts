@@ -277,7 +277,7 @@ describe("spentByCategories", () => {
     expect(result.size).toBe(3);
   });
 
-  it("skips rows where categoryId is null", async () => {
+  it("skips rows where categoryId is null when no reserve category exists", async () => {
     state.catRows = [cat(5, "A", null)];
     state.expenseRows = [
       exp({ categoryId: 5, amountLak: 100000 }),
@@ -286,6 +286,32 @@ describe("spentByCategories", () => {
     const result = await spentByCategories(2);
     expect(result.get(5)).toBe(100000);
     expect(result.size).toBe(1);
+  });
+
+  // Uncategorized expenses (orphaned by a legacy plan-edit FK SET NULL) are
+  // spent from the cash on hand, i.e. the reserve — fold them onto the reserve
+  // row instead of silently dropping them from the category table.
+  it("folds null-categoryId rows into the reserve (ເງິນແຮ) category", async () => {
+    state.catRows = [cat(5, "A", null), cat(9, "ເງິນແຮ", null)];
+    state.expenseRows = [
+      exp({ categoryId: 5, amountLak: 100000 }),
+      exp({ categoryId: 9, amountLak: 50000 }),
+      exp({ categoryId: null, amountLak: 999999 }),
+      exp({ categoryId: null, amountLak: 1 }),
+    ];
+    const result = await spentByCategories(2);
+    expect(result.get(5)).toBe(100000);
+    expect(result.get(9)).toBe(50000 + 999999 + 1);
+    expect(result.size).toBe(2);
+  });
+
+  it('folds null-categoryId rows into a "V." prefixed reserve category', async () => {
+    state.catRows = [cat(3, "V. ເງິນສຳຮອງ", null)];
+    state.expenseRows = [
+      exp({ categoryId: null, amountLak: 250000 }),
+    ];
+    const result = await spentByCategories(2);
+    expect(result.get(3)).toBe(250000);
   });
 
   it("coerces string amountLak values via Number()", async () => {

@@ -9,6 +9,7 @@ import {
   type DailyExpense,
   type BudgetCategory,
 } from "@workspace/db";
+import { isAdvanceCashCategory } from "./advanceCash";
 import { isExpenseDateOutsideRange } from "./dateValidation";
 import { logger } from "./logger";
 import { isOverBudget } from "@workspace/budget";
@@ -198,6 +199,14 @@ export function attributeSpendByCategory(
 ): Map<number, number> {
   const map = new Map<number, number>();
 
+  // Uncategorized expenses (category_id NULL — e.g. rows orphaned by a legacy
+  // plan edit whose FK was set null) are money spent from the cash on hand,
+  // which in this domain is the reserve (ເງິນແຮ / "V."). Fold them onto the
+  // first reserve budget row so reserve spend (and the grand total) reflects
+  // them instead of silently dropping them from the category table.
+  const reserveCatId =
+    cats.find((c) => isAdvanceCashCategory(c.categoryName))?.id ?? null;
+
   const nameById = new Map<number, string>();
   const rowsByName = new Map<
     string,
@@ -236,7 +245,11 @@ export function attributeSpendByCategory(
   for (const e of expenses) {
     const amt = toFiniteNumber(e.amountLak);
     const catId = e.categoryId;
-    if (catId == null || amt === 0) {
+    if (catId == null) {
+      add(reserveCatId, amt);
+      continue;
+    }
+    if (amt === 0) {
       add(catId, amt);
       continue;
     }
