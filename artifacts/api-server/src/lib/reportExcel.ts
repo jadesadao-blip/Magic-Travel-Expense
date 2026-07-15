@@ -393,19 +393,40 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
   rr.getCell(2).font = { name: LAO_FONT, bold: true };
 
   if (reserveRemaining) {
-    const isShortfall = reserveRemaining.remainingLak < 0;
-    const reserveRows: [string, number][] = [
-      ["ງົບເງິນແຮ (LAK)", Math.round(reserveRemaining.budgetLak)],
-      ["ໃຊ້ຈ່າຍຕົວຈິງ (LAK)", Math.round(reserveRemaining.spentLak)],
-      [
-        isShortfall ? "ເງິນບໍ່ພໍ (LAK)" : "ສົ່ງຄືນ (LAK)",
-        Math.round(Math.abs(reserveRemaining.remainingLak)),
-      ],
-    ];
-    for (const [label, value] of reserveRows) {
-      const r = ws.addRow(["", label, value]);
-      r.getCell(2).font = { name: LAO_FONT, bold: true };
-      r.getCell(3).numFmt = LAK_FMT;
+    // One advance/spent/return block per currency the reserve was actually
+    // disbursed in — if several currencies remain, all of them are shown.
+    const lines =
+      reserveRemaining.byCurrency.length > 0
+        ? reserveRemaining.byCurrency
+        : [
+            {
+              currency: "LAK",
+              budget: reserveRemaining.budgetLak,
+              spent: reserveRemaining.spentLak,
+              remaining: reserveRemaining.remainingLak,
+              budgetLak: reserveRemaining.budgetLak,
+              spentLak: reserveRemaining.spentLak,
+              remainingLak: reserveRemaining.remainingLak,
+            },
+          ];
+    for (const line of lines) {
+      const isLak = line.currency === "LAK";
+      const isShortfall = line.remaining < 0;
+      const reserveRows: [string, number][] = [
+        [`ຮັບເງິນແຮ (${line.currency})`, line.budget],
+        [`ໃຊ້ຈ່າຍຕົວຈິງ (${line.currency})`, line.spent],
+        [
+          isShortfall
+            ? `ເງິນບໍ່ພໍ (${line.currency})`
+            : `ສົ່ງຄືນ (${line.currency})`,
+          Math.abs(line.remaining),
+        ],
+      ];
+      for (const [label, value] of reserveRows) {
+        const r = ws.addRow(["", label, isLak ? Math.round(value) : fmt(value)]);
+        r.getCell(2).font = { name: LAO_FONT, bold: true };
+        r.getCell(3).numFmt = isLak ? LAK_FMT : FCY_FMT;
+      }
     }
   } else {
     const r = ws.addRow(["", "ບໍ່ມີໝວດເງິນແຮ"]);

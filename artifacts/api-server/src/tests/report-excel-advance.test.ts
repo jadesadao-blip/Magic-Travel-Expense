@@ -221,6 +221,65 @@ describe("buildTripExcel — AIDC plan / certificate sheets", () => {
     expect(totalRow!.getCell(4).value).toBe(1_000_000);
   });
 
+  it("renders one reserve advance/spent/return block per disbursed currency", async () => {
+    state.model = makeModel({
+      reserveRemaining: {
+        currency: "LAK",
+        budgetLak: 264_000_000,
+        spentLak: 210_000_000,
+        remainingLak: 54_000_000,
+        budgetOrig: 264_000_000,
+        remainingOrig: 54_000_000,
+        byCurrency: [
+          {
+            currency: "LAK",
+            budget: 220_000_000,
+            spent: 202_180_770,
+            remaining: 17_819_230,
+            budgetLak: 220_000_000,
+            spentLak: 202_180_770,
+            remainingLak: 17_819_230,
+          },
+          {
+            currency: "USD",
+            budget: 2_200,
+            spent: 2_500,
+            remaining: -300,
+            budgetLak: 44_000_000,
+            spentLak: 50_000_000,
+            remainingLak: -6_000_000,
+          },
+        ],
+      },
+    });
+
+    const buf = await buildTripExcel(1);
+    const wb = await loadWorkbook(buf);
+    const ws = wb.getWorksheet(PLAN_SHEET)!;
+
+    // LAK block: advance, spent, and a positive remaining => ສົ່ງຄືນ.
+    const lakAdvance = findRowByContent(ws, "ຮັບເງິນແຮ (LAK)");
+    expect(lakAdvance).not.toBeNull();
+    expect(lakAdvance!.getCell(3).value).toBe(220_000_000);
+    const lakReturn = findRowByContent(ws, "ສົ່ງຄືນ (LAK)");
+    expect(lakReturn).not.toBeNull();
+    expect(lakReturn!.getCell(3).value).toBe(17_819_230);
+
+    // USD block rendered as well: negative remaining => ເງິນບໍ່ພໍ, native amounts.
+    const usdAdvance = findRowByContent(ws, "ຮັບເງິນແຮ (USD)");
+    expect(usdAdvance).not.toBeNull();
+    expect(Number(usdAdvance!.getCell(3).value)).toBeCloseTo(2_200, 2);
+    const usdSpent = findRowByContent(ws, "ໃຊ້ຈ່າຍຕົວຈິງ (USD)");
+    expect(usdSpent).not.toBeNull();
+    expect(Number(usdSpent!.getCell(3).value)).toBeCloseTo(2_500, 2);
+    const usdShort = findRowByContent(ws, "ເງິນບໍ່ພໍ (USD)");
+    expect(usdShort).not.toBeNull();
+    expect(Number(usdShort!.getCell(3).value)).toBeCloseTo(300, 2);
+
+    // No LAK-collapsed shortfall row for USD.
+    expect(findRowByContent(ws, "ເງິນບໍ່ພໍ (LAK)")).toBeNull();
+  });
+
   it("renders an empty certificate sheet when there are no no-bill expenses", async () => {
     state.model = makeModel({ noBillExpenses: [] });
 

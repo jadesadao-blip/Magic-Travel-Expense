@@ -14,6 +14,19 @@ export function isAdvanceCashCategory(name: string | null | undefined): boolean 
   return name === "ເງິນແຮ" || name.startsWith("V.");
 }
 
+export interface ReserveCurrencyLine {
+  /** Currency the reserve was disbursed in (from the budget category). */
+  currency: string;
+  /** Native amounts in `currency`. */
+  budget: number;
+  spent: number;
+  remaining: number;
+  /** LAK equivalents (rateSnapshot-based). */
+  budgetLak: number;
+  spentLak: number;
+  remainingLak: number;
+}
+
 export interface ReserveRemaining {
   currency: string;
   budgetLak: number;
@@ -21,6 +34,12 @@ export interface ReserveRemaining {
   remainingLak: number;
   budgetOrig: number;
   remainingOrig: number;
+  /**
+   * Per-disbursed-currency breakdown (one line per distinct reserve-category
+   * currency), so reports can show advance/spent/return in every currency the
+   * reserve was actually given in instead of collapsing to LAK.
+   */
+  byCurrency: ReserveCurrencyLine[];
 }
 
 /**
@@ -52,6 +71,40 @@ export function computeReserveRemaining(
   const spentLak = reserveCats.reduce((s, c) => s + c.spentAmount, 0);
   const remainingLak = budgetLak - spentLak;
 
+  // Per-currency breakdown: group reserve categories by their disbursed
+  // currency. spentAmount is tracked in LAK, so convert it back to the native
+  // currency using the group's own budget-derived rate (allocatedLak/allocated).
+  const byCurrencyMap = new Map<
+    string,
+    { budget: number; budgetLak: number; spentLak: number }
+  >();
+  for (const c of reserveCats) {
+    const cur = c.currency || "LAK";
+    const g = byCurrencyMap.get(cur) ?? { budget: 0, budgetLak: 0, spentLak: 0 };
+    g.budget += c.allocatedAmount;
+    g.budgetLak += c.allocatedAmountLak;
+    g.spentLak += c.spentAmount;
+    byCurrencyMap.set(cur, g);
+  }
+  const byCurrency: ReserveCurrencyLine[] = [...byCurrencyMap.entries()]
+    .sort(([a], [b]) =>
+      a === b ? 0 : a === "LAK" ? -1 : b === "LAK" ? 1 : a.localeCompare(b),
+    )
+    .map(([cur, g]) => {
+      const rate = cur === "LAK" ? 1 : g.budget > 0 ? g.budgetLak / g.budget : 0;
+      const spent = rate > 0 ? g.spentLak / rate : g.spentLak;
+      return {
+        currency: cur,
+        budget: g.budget,
+        spent,
+        remaining: g.budget - spent,
+        budgetLak: g.budgetLak,
+        spentLak: g.spentLak,
+        remainingLak: g.budgetLak - g.spentLak,
+      };
+    },
+  );
+
   // Reserve is presented in a single currency when every reserve category
   // shares one; otherwise everything collapses to LAK.
   const currencies = new Set(reserveCats.map((c) => c.currency || "LAK"));
@@ -69,6 +122,7 @@ export function computeReserveRemaining(
       remainingLak,
       budgetOrig,
       remainingOrig,
+      byCurrency,
     };
   }
 
@@ -79,6 +133,7 @@ export function computeReserveRemaining(
     remainingLak,
     budgetOrig: budgetLak,
     remainingOrig: remainingLak,
+    byCurrency,
   };
 }
 

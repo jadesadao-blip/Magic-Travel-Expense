@@ -418,21 +418,41 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
 
   const reserve = model.reserveRemaining;
   if (reserve) {
-    ensureSpace(ctx, 14);
-    labelValue(ctx, "Reserve Budget (LAK)", fmt(reserve.budgetLak), 0);
-    labelValue(ctx, "Reserve Spent (LAK)", fmt(reserve.spentLak), 1);
-    ctx.y -= 14;
+    // One advance/spent/return block per currency the reserve was actually
+    // disbursed in (mirrors the Excel plan sheet).
+    const lines =
+      reserve.byCurrency.length > 0
+        ? reserve.byCurrency
+        : [
+            {
+              currency: "LAK",
+              budget: reserve.budgetLak,
+              spent: reserve.spentLak,
+              remaining: reserve.remainingLak,
+              budgetLak: reserve.budgetLak,
+              spentLak: reserve.spentLak,
+              remainingLak: reserve.remainingLak,
+            },
+          ];
+    for (const line of lines) {
+      ensureSpace(ctx, 14);
+      labelValue(ctx, `Reserve Budget (${line.currency})`, fmt(line.budget), 0);
+      labelValue(ctx, `Reserve Spent (${line.currency})`, fmt(line.spent), 1);
+      ctx.y -= 14;
 
-    // Positive remaining = cash to return (ສົ່ງຄືນ); negative = shortfall (ເງິນບໍ່ພໍ).
-    const isShortfall = reserve.remainingLak < 0;
-    ensureSpace(ctx, 14);
-    labelValue(
-      ctx,
-      isShortfall ? "ເງິນບໍ່ພໍ (LAK)" : "ສົ່ງຄືນ (LAK)",
-      fmt(Math.abs(reserve.remainingLak)),
-      0,
-    );
-    ctx.y -= 14;
+      // Positive remaining = cash to return (ສົ່ງຄືນ); negative = shortfall (ເງິນບໍ່ພໍ).
+      const isShortfall = line.remaining < 0;
+      ensureSpace(ctx, 14);
+      labelValue(
+        ctx,
+        isShortfall
+          ? `ເງິນບໍ່ພໍ (${line.currency})`
+          : `ສົ່ງຄືນ (${line.currency})`,
+        fmt(Math.abs(line.remaining)),
+        0,
+      );
+      ctx.y -= 14;
+    }
   } else {
     ensureSpace(ctx, 14);
     drawText(ctx, "No reserve category.", MARGIN + 4, { size: 9, color: rgb(0.5, 0.5, 0.5) });

@@ -117,6 +117,7 @@ vi.mock("../lib/reportModel", () => ({
       budgetLak: 1000000,
       spentLak: 1500000,
       remainingLak: state.remainingLak,
+      byCurrency: [],
     },
     totals: { budgetLak: 0, actualLak: 0, remainingLak: 0 },
     fcy: "USD",

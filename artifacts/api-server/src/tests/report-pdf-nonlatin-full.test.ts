@@ -286,6 +286,7 @@ vi.mock("../lib/reportModel", () => ({
       budgetLak: 11000000,
       spentLak: 425000,
       remainingLak: 10575000, // positive => Lao bold "ສົ່ງຄືນ (LAK)" label
+      byCurrency: [],
     },
     totals: { budgetLak: 0, actualLak: 0, remainingLak: 0 },
     fcy: "USD",

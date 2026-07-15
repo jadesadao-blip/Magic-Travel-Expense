@@ -77,6 +77,7 @@
 - [Over-budget rule single source](over-budget-shared-lib.md) — OVER_BUDGET_TOLERANCE/isOverBudget + compute helpers live ONLY in @workspace/budget; server+web import it; no per-artifact copy, no parity test.
 - [Malformed expense amount guard](malformed-amount-guard.md) — amountLak/amountPaid are float8 (can hold NaN/Infinity); `Number(x)||0` misses Infinity; use toFiniteNumber from lib/tripData across summary+report aggregation.
 - [Reclaim leaked receipts guard ordering](reclaim-deleted-receipts.md) — delete soft-deleted-expense attachment rows BEFORE the freeDetachedReceipts reference check, or the guard spares everything and frees nothing.
+- [Reserve per-currency breakdown](reserve-bycurrency-breakdown.md) — report ເງິນແຮ footer renders advance/spent/return per disbursed currency via ReserveRemaining.byCurrency; native spent derived from LAK via group budget rate; LAK first.
 - [Advance ledger dated rows](advance-ledger-dated-rows.md) — report Section VI advances now grouped by (currency, givenAt) so mid-trip top-ups get their own dated IN row; web tripLedger still collapses to start.
 - [API per-request locale](api-locale-messages.md) — attachLocale sets req.locale (X-Locale > Accept-Language > lo); routes use msg(req, MSG_X); MSG_NOTIF_* stay .lo (target other users).
 - [External plan currency + rate gate](external-currency-rate-gate.md) — external trips use @workspace/currency built-in table (NO live FX, ≠ employee exchangeRates); foreign submit gate is hasCash-only (activity budgets moved to detail page) or total-cash silently drops.
