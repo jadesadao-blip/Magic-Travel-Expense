@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useI18n } from "@/i18n";
+import { customFetch } from "@workspace/api-client-react";
 
 const CURRENCIES = ["LAK", "USD", "THB", "VND", "CNY", "EUR", "SGD", "JPY", "KRW", "MYR", "GBP"];
 
@@ -457,9 +458,11 @@ export default function AdvanceCashDisbursementsCard({
     queryKey: ["/api/users/list"],
     enabled: isFinance,
     queryFn: async () => {
-      const res = await fetch("/api/users/list");
-      if (!res.ok) return [];
-      return res.json() as Promise<UserListItem[]>;
+      try {
+        return await customFetch<UserListItem[]>("/api/users/list");
+      } catch {
+        return [];
+      }
     },
   });
 

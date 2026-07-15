@@ -28,6 +28,7 @@ import {
   ExchangeRate,
   TripInputStatus,
   type CurrentUser,
+  customFetch,
 } from "@workspace/api-client-react";
 import {
   BUDGET_CURRENCIES,
@@ -494,9 +495,11 @@ export default function TripNew() {
   const { data: templates = [] } = useQuery<{ id: string; name: string; baseCurrency: string; categories: { categoryName: string; allocatedAmount: number }[] }[]>({
     queryKey: ["/api/trip-templates"],
     queryFn: async () => {
-      const res = await fetch("/api/trip-templates");
-      if (!res.ok) return [];
-      return res.json();
+      try {
+        return await customFetch<{ id: string; name: string; baseCurrency: string; categories: { categoryName: string; allocatedAmount: number }[] }[]>("/api/trip-templates");
+      } catch {
+        return [];
+      }
     },
     enabled: !!currentUser,
     staleTime: 60_000,
@@ -534,11 +537,7 @@ export default function TripNew() {
   } = useQuery<EmployeeOption[]>({
     queryKey: ["/api/users/list"],
     enabled: !!currentUser,
-    queryFn: async () => {
-      const res = await fetch("/api/users/list");
-      if (!res.ok) throw new Error(`/api/users/list: ${res.status}`);
-      return res.json() as Promise<EmployeeOption[]>;
-    },
+    queryFn: () => customFetch<EmployeeOption[]>("/api/users/list"),
   });
 
   const {
@@ -549,11 +548,7 @@ export default function TripNew() {
   } = useQuery<import("./tripTypes").EmployeeLevel[]>({
     queryKey: ["/api/users/levels"],
     enabled: !!currentUser,
-    queryFn: async () => {
-      const res = await fetch("/api/users/levels");
-      if (!res.ok) throw new Error(`/api/users/levels: ${res.status}`);
-      return res.json();
-    },
+    queryFn: () => customFetch<import("./tripTypes").EmployeeLevel[]>("/api/users/levels"),
   });
 
   const {
@@ -564,11 +559,7 @@ export default function TripNew() {
   } = useQuery<OverseasAllowanceRow[]>({
     queryKey: ["overseas-allowances"],
     enabled: !!currentUser,
-    queryFn: async () => {
-      const res = await fetch("/api/overseas-allowances");
-      if (!res.ok) throw new Error(`/api/overseas-allowances: ${res.status}`);
-      return res.json();
-    },
+    queryFn: () => customFetch<OverseasAllowanceRow[]>("/api/overseas-allowances"),
     staleTime: 5 * 60 * 1000,
   });
 
@@ -593,11 +584,7 @@ export default function TripNew() {
   } = useQuery<Array<{ currency: string; rate: number; loggedAt: string }>>({
     queryKey: ["/api/exchange-rates/latest"],
     enabled: !!currentUser,
-    queryFn: async () => {
-      const res = await fetch("/api/exchange-rates/latest");
-      if (!res.ok) throw new Error("exchange-rates/latest: " + res.status);
-      return res.json();
-    },
+    queryFn: () => customFetch<Array<{ currency: string; rate: number; loggedAt: string }>>("/api/exchange-rates/latest"),
     staleTime: 5 * 60 * 1000,
   });
 

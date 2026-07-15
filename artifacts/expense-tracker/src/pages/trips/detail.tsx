@@ -15,6 +15,7 @@ import {
   getGetTripCollaboratorsQueryKey,
   useAddTripCollaborator,
   useRemoveTripCollaborator,
+  customFetch,
 } from "@workspace/api-client-react";
 import type { TripCollaborator } from "@workspace/api-client-react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -414,11 +415,10 @@ export default function TripDetail() {
   >({
     queryKey: ["/api/users/list"],
     enabled: !!currentUser && inviteDialogOpen,
-    queryFn: async () => {
-      const res = await fetch("/api/users/list");
-      if (!res.ok) throw new Error(`/api/users/list: ${res.status}`);
-      return res.json();
-    },
+    queryFn: () =>
+      customFetch<{ id: number; fullName: string; employeeCode: string | null; role: string }[]>(
+        "/api/users/list",
+      ),
   });
 
   // Exclude the owner and anyone already a collaborator so the dropdown only

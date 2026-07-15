@@ -90,7 +90,10 @@ const OVERSEAS_DB_ROWS = [
 ];
 
 function jsonRes(data: unknown) {
-  return { ok: true, json: async () => data } as Response;
+  return new Response(JSON.stringify(data), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
 }
 
 beforeEach(() => {
