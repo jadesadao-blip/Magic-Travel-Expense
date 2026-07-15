@@ -40,6 +40,7 @@ import { msg } from "../lib/locale";
 import { toDateOnly } from "../lib/dates";
 import {
   serializeExpense,
+  participantNamesByUserId,
   attachmentsByExpenses,
   spentByCategories,
   type AttachmentRow,
@@ -234,6 +235,7 @@ router.get(
       .orderBy(asc(dailyExpensesTable.expenseDate), asc(dailyExpensesTable.id));
 
     const attMap = await attachmentsByExpenses(rows.map((r) => r.expense.id));
+    const nameById = participantNamesByUserId(trip.participants);
 
     const userId = user.id;
     res.json(
@@ -245,6 +247,7 @@ router.get(
             trip.endDate,
             cName ?? null,
             attMap.get(expense.id) ?? [],
+            nameById,
           );
           const details = serialized.splitDetails as SplitDetail[] | null;
           const myEntry = details?.find((d) => d.userId != null && d.userId === userId) ?? null;

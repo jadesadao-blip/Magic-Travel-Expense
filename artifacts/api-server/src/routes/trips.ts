@@ -81,6 +81,7 @@ import {
   serializeTrip,
   serializeCategory,
   serializeExpense,
+  participantNamesByUserId,
   attachmentsByExpenses,
   lakRate,
   buildParticipantUserIdResolver,
@@ -1291,6 +1292,7 @@ async function buildTimeline(trip: Trip) {
     { dayNumber: number; date: string; totalLak: number; dailyBudget: number; expenses: ReturnType<typeof serializeExpense>[] }
   >();
 
+  const timelineNameById = participantNamesByUserId(trip.participants);
   for (const { expense, categoryName } of expenses) {
     const serialized = serializeExpense(
       expense,
@@ -1298,6 +1300,7 @@ async function buildTimeline(trip: Trip) {
       trip.endDate,
       categoryName ?? null,
       attMap.get(expense.id) ?? [],
+      timelineNameById,
     );
     // Auto-generated pre-travel rows are stored with expenseDate =
     // trip.startDate, so dayNumberFor maps them to Day 1. But they are prepaid

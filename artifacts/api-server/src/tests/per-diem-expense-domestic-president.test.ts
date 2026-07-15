@@ -152,7 +152,7 @@ describe("generatePerDiemExpenses() — domestic president parity", () => {
     expect(monekeo.amountPaid).toBe(expectedReduced);
     expect(monekeo.amountLak).toBe(expectedReduced);
     expect(monekeo.exchangeRate).toBe(1);
-    expect(monekeo.description).toBe("ອັດຕາກິນ (PRE) 4 ວັນ");
+    expect(monekeo.description).toBe("ອັດຕາກິນ (PRE) 4 ວັນ — Ms Monekeo");
   });
 
   it("keeps the president at 100% under the same domestic trip", async () => {

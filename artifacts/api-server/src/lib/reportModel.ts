@@ -12,7 +12,7 @@ import { eq, asc, and, isNull, inArray } from "drizzle-orm";
 import { getCountryCode, getDestinationCurrency } from "../constants/destinations";
 import { calculatePerDiem, type Gender, type PerDiemResult } from "./perDiem";
 import { getCompanyInfo, type CompanyInfo } from "./companySettings";
-import { attributeSpendByCategory, participantNameMap, toFiniteNumber } from "./tripData";
+import { attributeSpendByCategory, participantNameMap, displayExpenseDescription, toFiniteNumber } from "./tripData";
 import {
   computeReserveRemaining,
   isAdvanceCashCategory,
@@ -525,9 +525,10 @@ export async function buildTripReportModel(tripId: number): Promise<TripReportMo
   // Coerce the doublePrecision amount columns to finite numbers so a single
   // malformed row (Postgres float8 can hold 'NaN'/'Infinity') cannot poison the
   // actualLak total.
+  const reportNameById = participantNameMap(rawParticipants);
   const expenses: ExpenseRow[] = expenseRows.map(({ exp, catName }) => ({
     date: typeof exp.expenseDate === "string" ? exp.expenseDate : String(exp.expenseDate),
-    description: exp.description,
+    description: displayExpenseDescription(exp, reportNameById),
     categoryName: catName ?? null,
     amountPaid: toFiniteNumber(exp.amountPaid),
     currency: exp.currency,

@@ -321,7 +321,13 @@ export async function generatePerDiemExpenses(
 
     if (amountPaid <= 0) continue;
 
-    const description = `ອັດຕາກິນ (PRE) ${days} ວັນ`;
+    // Include the traveller's name (matching the "ຄ່າປີ້ຍົນໄປ-ກັບ — Mr X"
+    // style of pre-trip rows) so the expense list always shows whose
+    // allowance each auto per-diem row is. Legacy rows without a name are
+    // enriched at read time via displayExpenseDescription.
+    const description = userName
+      ? `ອັດຕາກິນ (PRE) ${days} ວັນ — ${userName}`
+      : `ອັດຕາກິນ (PRE) ${days} ວັນ`;
 
     const perPersonCategoryId =
       perDiemRowByName.get(normalizePerDiemName(userName)) ?? fallbackCategoryId;

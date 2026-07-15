@@ -151,7 +151,7 @@ describe("generatePerDiemExpenses() — female detection parity", () => {
     expect(monekeo.currency).toBe("USD");
     expect(monekeo.amountPaid).toBe(168);
     expect(monekeo.amountLak).toBe(168 * USD_RATE);
-    expect(monekeo.description).toBe("ອັດຕາກິນ (PRE) 4 ວັນ");
+    expect(monekeo.description).toBe("ອັດຕາກິນ (PRE) 4 ວັນ — Ms Monekeo");
   });
 
   it("does NOT reduce a male participant under the same trip", async () => {
@@ -186,6 +186,6 @@ describe("generatePerDiemExpenses() — female detection parity", () => {
 
     // 100 USD/day × 4 days × 100% = 400 USD (president, male → no reduction)
     expect(president.amountPaid).toBe(400);
-    expect(president.description).toBe("ອັດຕາກິນ (PRE) 4 ວັນ");
+    expect(president.description).toBe("ອັດຕາກິນ (PRE) 4 ວັນ — Mr President");
   });
 });
