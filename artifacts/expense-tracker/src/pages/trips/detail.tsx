@@ -15,6 +15,7 @@ import {
   getGetTripCollaboratorsQueryKey,
   useAddTripCollaborator,
   useRemoveTripCollaborator,
+  useUpdateTripCollaborator,
   customFetch,
   ApiError,
 } from "@workspace/api-client-react";
@@ -401,6 +402,20 @@ export default function TripDetail() {
           return;
         }
         toast({ variant: "destructive", title: t.common.errorTitle, description: t.tripDetail.removeCollaboratorFailed });
+      },
+    },
+  });
+
+  const updateCollaboratorMutation = useUpdateTripCollaborator({
+    mutation: {
+      onSuccess: () => { refetchCollaborators(); },
+      onError: (err: unknown) => {
+        const status = (err as { status?: number }).status;
+        if (err instanceof TypeError || status == null) {
+          toast({ variant: "destructive", title: t.common.offlineTitle, description: t.common.offlineHint });
+          return;
+        }
+        toast({ variant: "destructive", title: t.common.errorTitle, description: t.tripDetail.updateCollaboratorFailed });
       },
     },
   });
@@ -1730,13 +1745,36 @@ export default function TripDetail() {
                   <span className="text-xs font-medium truncate">{c.userName}</span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${
-                    c.role === "OWNER" ? "bg-primary/10 text-primary border-primary/30" :
-                    c.role === "EDITOR" ? "bg-blue-500/10 text-blue-600 border-blue-500/30 dark:text-blue-400" :
-                    "bg-muted text-muted-foreground border-border/40"
-                  }`}>
-                    {c.role === "OWNER" ? t.tripDetail.roleOwner : c.role === "EDITOR" ? t.tripDetail.roleEditor : t.tripDetail.roleViewer}
-                  </span>
+                  {canInvite && c.role !== "OWNER" ? (
+                    <button
+                      type="button"
+                      data-testid={`button-toggle-role-${c.userId}`}
+                      disabled={updateCollaboratorMutation.isPending}
+                      onClick={() =>
+                        updateCollaboratorMutation.mutate({
+                          tripId,
+                          userId: c.userId,
+                          body: { role: c.role === "EDITOR" ? "VIEWER" : "EDITOR" },
+                        })
+                      }
+                      title={c.role === "EDITOR" ? t.tripDetail.changeRoleToViewer : t.tripDetail.changeRoleToEditor}
+                      className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border transition-colors disabled:opacity-50 ${
+                        c.role === "EDITOR"
+                          ? "bg-blue-500/10 text-blue-600 border-blue-500/30 dark:text-blue-400 hover:bg-blue-500/20"
+                          : "bg-muted text-muted-foreground border-border/40 hover:bg-blue-500/10 hover:text-blue-600 hover:border-blue-500/30"
+                      }`}
+                    >
+                      {c.role === "EDITOR" ? t.tripDetail.roleEditor : t.tripDetail.roleViewer}
+                    </button>
+                  ) : (
+                    <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${
+                      c.role === "OWNER" ? "bg-primary/10 text-primary border-primary/30" :
+                      c.role === "EDITOR" ? "bg-blue-500/10 text-blue-600 border-blue-500/30 dark:text-blue-400" :
+                      "bg-muted text-muted-foreground border-border/40"
+                    }`}>
+                      {c.role === "OWNER" ? t.tripDetail.roleOwner : c.role === "EDITOR" ? t.tripDetail.roleEditor : t.tripDetail.roleViewer}
+                    </span>
+                  )}
                   {canInvite && c.role !== "OWNER" && (
                     <button
                       type="button"

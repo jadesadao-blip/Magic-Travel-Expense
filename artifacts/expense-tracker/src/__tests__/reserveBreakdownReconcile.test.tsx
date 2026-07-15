@@ -155,6 +155,7 @@ vi.mock("@workspace/api-client-react", () => ({
   getGetTripCollaboratorsQueryKey: () => ["collaborators", 1],
   useAddTripCollaborator: () => mutationResult(),
   useRemoveTripCollaborator: () => mutationResult(),
+  useUpdateTripCollaborator: () => mutationResult(),
   useSearchUsers: () => queryResult([]),
   getSearchUsersQueryKey: () => ["search-users"],
   customFetch: (input: RequestInfo | URL) => fetch(input).then((r) => r.json()),

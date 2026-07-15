@@ -50,6 +50,7 @@ vi.mock("@workspace/api-client-react", () => ({
   useGetTripCollaborators: () => ({ data: [], refetch: vi.fn(), isFetching: false, dataUpdatedAt: 0 }),
   useAddTripCollaborator: () => ({ mutate: vi.fn() }),
   useRemoveTripCollaborator: () => ({ mutate: vi.fn() }),
+  useUpdateTripCollaborator: () => ({ mutate: vi.fn(), isPending: false }),
   useSearchUsers: () => ({ data: [] }),
   getGetTripQueryKey: (id: number) => ["trip", id],
   getGetTripTimelineQueryKey: (id: number) => ["tripTimeline", id],
