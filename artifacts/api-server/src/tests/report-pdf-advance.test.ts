@@ -163,6 +163,38 @@ vi.mock("../lib/tripData", () => ({
 
 vi.mock("../lib/reportModel", () => ({
   buildTripReportModel: async () => ({
+    trip: {
+      id: 1,
+      ownerId: 1,
+      tripName: "Advance Test Trip",
+      destination: "Vientiane",
+      startDate: "2026-01-01",
+      endDate: "2026-01-05",
+      baseCurrency: "LAK",
+      status: "ACTIVE",
+      projectCode: "AIDC",
+    },
+    ownerName: "Alice",
+    company: {
+      companyName: "ບໍລິສັດ ທົດສອບ",
+      companyAddress: "Vientiane",
+      companyPhone: "021-000000",
+      companyFax: "021-000001",
+    },
+    projectCode: "AIDC",
+    destination: "Vientiane",
+    expenses: state.expenses.map(({ exp, catName }) => ({
+      date: exp.expenseDate,
+      description: exp.description,
+      categoryName: catName ?? null,
+      amountPaid: exp.amountPaid,
+      currency: exp.currency,
+      amountLak: exp.amountLak,
+      isNoBill: false,
+      remark: null,
+    })),
+    noBillExpenses: [],
+    reserveRemaining: null,
     participants: [],
     advancesByCurrency: [],
     multiCurrencyLedger: [],
@@ -176,6 +208,12 @@ vi.mock("../lib/reportModel", () => ({
     },
   }),
   buildPlanTable: () => ({ sections: [], totals: [0, 0, 0, 0, 0, 0, 0, 0, 0] }),
+  currencySlot: (fcy: string, currency: string, nativeAmount: number, lakAmount: number) =>
+    currency === "USD"
+      ? { offset: 2, value: nativeAmount, isLak: false }
+      : currency !== "LAK" && currency === fcy
+        ? { offset: 1, value: nativeAmount, isLak: false }
+        : { offset: 0, value: lakAmount, isLak: true },
 }));
 
 vi.mock("../lib/receiptImages", () => ({
@@ -265,9 +303,9 @@ describe("buildTripPdf — advance cash section", () => {
     await expect(buildTripPdf(1)).resolves.toBeInstanceOf(Uint8Array);
   });
 
-  it("shows advance-cash expenses in the DRAWN currency (USD), not the spent currency (VND)", async () => {
-    // Advance cash was drawn in USD ($1 = 22,000 LAK), exchanged to VND, then
-    // spent. The timeline must express the spend in USD, not VND.
+  it("shows a VND advance-cash expense in the LAK column (kip equivalent)", async () => {
+    // Section 3 is the Excel-style expense table: a non-fcy foreign spend is
+    // reported through its LAK equivalent, not the raw VND paid amount.
     state.categories = [
       { id: 1, tripId: 1, categoryName: "ເງິນແຮ", subItem: null, currency: "USD", allocatedAmount: 5000, rateSnapshot: 22000 },
     ];
@@ -277,13 +315,10 @@ describe("buildTripPdf — advance cash section", () => {
 
     await buildTripPdf(1);
 
-    // 440,000 LAK ÷ 22,000 = 20.00 USD
-    expect(state.drawnTexts).toContain("20.00");
-    expect(state.drawnTexts).toContain("USD");
-    // The raw VND paid amount must NOT appear for the converted advance-cash row.
-    expect(state.drawnTexts).not.toContain("500,000");
-    // The LAK equivalent is preserved.
+    // The LAK equivalent is what appears in the table.
     expect(state.drawnTexts).toContain("440,000");
+    // The raw VND paid amount must NOT appear.
+    expect(state.drawnTexts).not.toContain("500,000");
   });
 
   it("leaves non-advance-cash expenses in their original currency", async () => {
@@ -327,8 +362,33 @@ describe("buildTripPdf — advance cash section", () => {
 
     await buildTripPdf(1);
 
-    // No advance-cash category → no conversion; original VND amount shown.
-    expect(state.drawnTexts).toContain("500,000");
-    expect(state.drawnTexts).toContain("VND");
+    // A VND expense (not the trip's fcy) is reported via its LAK equivalent.
+    expect(state.drawnTexts).toContain("440,000");
+    expect(state.drawnTexts).not.toContain("500,000");
+  });
+
+  it("redraws the expense-table column header after a page break", async () => {
+    state.categories = [
+      { id: 3, tripId: 1, categoryName: "ຄ່າອາຫານ", subItem: null, currency: "LAK", allocatedAmount: 1_000_000, rateSnapshot: 1 },
+    ];
+    state.expenses = Array.from({ length: 150 }, (_, i) => ({
+      exp: {
+        categoryId: 3,
+        amountLak: 10_000 + i,
+        amountPaid: 10_000 + i,
+        currency: "LAK",
+        exchangeRate: 1,
+        description: `Expense ${i + 1}`,
+        expenseDate: "2026-01-02",
+      },
+      catName: "ຄ່າອາຫານ",
+    }));
+
+    await buildTripPdf(1);
+
+    // "ໃບບິນ" is the Section 3 receipt column header; with 150 rows the table
+    // spans multiple pages, so the header must be drawn more than once.
+    const headerCount = state.drawnTexts.filter((t) => t === "ໃບບິນ").length;
+    expect(headerCount).toBeGreaterThanOrEqual(2);
   });
 });

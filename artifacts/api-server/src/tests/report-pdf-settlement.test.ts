@@ -6,7 +6,7 @@
  *  - All four settlement fields (settlementAmount, paymentMethod, bankReference,
  *    paymentNote) are drawn when a settlement row is present.
  *  - Optional fields (bankReference, paymentNote) are omitted when absent.
- *  - "No settlement record yet." is drawn when there is no settlement row.
+ *  - "ຍັງບໍ່ມີການສະສາງ" is drawn when there is no settlement row.
  *
  * All external dependencies (DB, fonts, pdf-lib, fontkit) are stubbed so the
  * suite runs entirely offline. The pdf-lib mock captures every drawText call
@@ -151,6 +151,29 @@ vi.mock("../lib/tripData", () => ({
 
 vi.mock("../lib/reportModel", () => ({
   buildTripReportModel: async () => ({
+    trip: {
+      id: 1,
+      ownerId: 1,
+      tripName: "ການເດີນທາງທົດສອບ",
+      destination: "ນະຄອນຫຼວງວຽງຈັນ",
+      startDate: "2026-01-01",
+      endDate: "2026-01-05",
+      baseCurrency: "LAK",
+      status: "ACTIVE",
+      projectCode: "TEST",
+    },
+    ownerName: "Owner",
+    company: {
+      companyName: "ບໍລິສັດ ທົດສອບ",
+      companyAddress: "Vientiane",
+      companyPhone: "021-000000",
+      companyFax: "021-000001",
+    },
+    projectCode: "TEST",
+    destination: "ນະຄອນຫຼວງວຽງຈັນ",
+    expenses: [],
+    noBillExpenses: [],
+    reserveRemaining: null,
     participants: [],
     advancesByCurrency: [],
     multiCurrencyLedger: [],
@@ -164,6 +187,12 @@ vi.mock("../lib/reportModel", () => ({
     },
   }),
   buildPlanTable: () => ({ sections: [], totals: [0, 0, 0, 0, 0, 0, 0, 0, 0] }),
+  currencySlot: (fcy: string, currency: string, nativeAmount: number, lakAmount: number) =>
+    currency === "USD"
+      ? { offset: 2, value: nativeAmount, isLak: false }
+      : currency !== "LAK" && currency === fcy
+        ? { offset: 1, value: nativeAmount, isLak: false }
+        : { offset: 0, value: lakAmount, isLak: true },
 }));
 
 vi.mock("../lib/receiptImages", () => ({
@@ -255,7 +284,7 @@ describe("buildTripPdf — settlement section", () => {
 
       await buildTripPdf(1);
 
-      expect(state.drawnTexts).toContain("Settlement Amount (LAK):");
+      expect(state.drawnTexts).toContain("ມູນຄ່າສະສາງ (ກີບ):");
       expect(state.drawnTexts).toContain("1,500,000");
     });
 
@@ -271,8 +300,8 @@ describe("buildTripPdf — settlement section", () => {
 
       await buildTripPdf(1);
 
-      expect(state.drawnTexts).toContain("Payment Method:");
-      expect(state.drawnTexts).toContain("BANK_TRANSFER");
+      expect(state.drawnTexts).toContain("ວິທີການຈ່າຍ:");
+      expect(state.drawnTexts).toContain("ໂອນຜ່ານທະນາຄານ");
     });
 
     it("draws Bank Reference when present", async () => {
@@ -287,7 +316,7 @@ describe("buildTripPdf — settlement section", () => {
 
       await buildTripPdf(1);
 
-      expect(state.drawnTexts).toContain("Bank Reference:");
+      expect(state.drawnTexts).toContain("ເລກອ້າງອີງທະນາຄານ:");
       expect(state.drawnTexts).toContain("TXN-20260115");
     });
 
@@ -303,7 +332,7 @@ describe("buildTripPdf — settlement section", () => {
 
       await buildTripPdf(1);
 
-      expect(state.drawnTexts).toContain("Payment Note:");
+      expect(state.drawnTexts).toContain("ໝາຍເຫດການຈ່າຍ:");
       expect(state.drawnTexts).toContain("Paid at head office");
     });
 
@@ -319,13 +348,13 @@ describe("buildTripPdf — settlement section", () => {
 
       await buildTripPdf(1);
 
-      expect(state.drawnTexts).toContain("Settlement Amount (LAK):");
+      expect(state.drawnTexts).toContain("ມູນຄ່າສະສາງ (ກີບ):");
       expect(state.drawnTexts).toContain("2,000,000");
-      expect(state.drawnTexts).toContain("Payment Method:");
-      expect(state.drawnTexts).toContain("SALARY_DEDUCTION");
-      expect(state.drawnTexts).toContain("Bank Reference:");
+      expect(state.drawnTexts).toContain("ວິທີການຈ່າຍ:");
+      expect(state.drawnTexts).toContain("ຫັກເງິນເດືອນ");
+      expect(state.drawnTexts).toContain("ເລກອ້າງອີງທະນາຄານ:");
       expect(state.drawnTexts).toContain("REF-9999");
-      expect(state.drawnTexts).toContain("Payment Note:");
+      expect(state.drawnTexts).toContain("ໝາຍເຫດການຈ່າຍ:");
       expect(state.drawnTexts).toContain("Deducted from March salary");
     });
 
@@ -341,7 +370,7 @@ describe("buildTripPdf — settlement section", () => {
 
       await buildTripPdf(1);
 
-      expect(state.drawnTexts.some((t) => t.includes("Bank Reference"))).toBe(false);
+      expect(state.drawnTexts.some((t) => t.includes("ເລກອ້າງອີງທະນາຄານ"))).toBe(false);
     });
 
     it("omits Payment Note when not present", async () => {
@@ -356,10 +385,10 @@ describe("buildTripPdf — settlement section", () => {
 
       await buildTripPdf(1);
 
-      expect(state.drawnTexts.some((t) => t.includes("Payment Note"))).toBe(false);
+      expect(state.drawnTexts.some((t) => t.includes("ໝາຍເຫດການຈ່າຍ"))).toBe(false);
     });
 
-    it("does not draw 'No settlement record yet.' when a row is present", async () => {
+    it("does not draw 'ຍັງບໍ່ມີການສະສາງ' when a row is present", async () => {
       state.settlementRows = [
         {
           settlementAmount: 100000,
@@ -371,17 +400,17 @@ describe("buildTripPdf — settlement section", () => {
 
       await buildTripPdf(1);
 
-      expect(state.drawnTexts.some((t) => t.includes("No settlement record yet."))).toBe(false);
+      expect(state.drawnTexts.some((t) => t.includes("ຍັງບໍ່ມີການສະສາງ"))).toBe(false);
     });
   });
 
   describe("without a settlement row", () => {
-    it("draws 'No settlement record yet.' when settlementRows is empty", async () => {
+    it("draws 'ຍັງບໍ່ມີການສະສາງ' when settlementRows is empty", async () => {
       state.settlementRows = [];
 
       await buildTripPdf(1);
 
-      expect(state.drawnTexts).toContain("No settlement record yet.");
+      expect(state.drawnTexts).toContain("ຍັງບໍ່ມີການສະສາງ");
     });
 
     it("does not draw any settlement field labels when there is no row", async () => {
@@ -389,10 +418,10 @@ describe("buildTripPdf — settlement section", () => {
 
       await buildTripPdf(1);
 
-      expect(state.drawnTexts.some((t) => t.includes("Settlement Amount (LAK)"))).toBe(false);
-      expect(state.drawnTexts.some((t) => t.includes("Payment Method"))).toBe(false);
-      expect(state.drawnTexts.some((t) => t.includes("Bank Reference"))).toBe(false);
-      expect(state.drawnTexts.some((t) => t.includes("Payment Note"))).toBe(false);
+      expect(state.drawnTexts.some((t) => t.includes("ມູນຄ່າສະສາງ (ກີບ)"))).toBe(false);
+      expect(state.drawnTexts.some((t) => t.includes("ວິທີການຈ່າຍ"))).toBe(false);
+      expect(state.drawnTexts.some((t) => t.includes("ເລກອ້າງອີງທະນາຄານ"))).toBe(false);
+      expect(state.drawnTexts.some((t) => t.includes("ໝາຍເຫດການຈ່າຍ"))).toBe(false);
     });
   });
 });

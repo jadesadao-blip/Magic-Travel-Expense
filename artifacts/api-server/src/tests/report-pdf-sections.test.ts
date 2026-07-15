@@ -163,6 +163,29 @@ vi.mock("../lib/tripData", () => ({
 
 vi.mock("../lib/reportModel", () => ({
   buildTripReportModel: async () => ({
+    trip: {
+      id: 1,
+      ownerId: 1,
+      tripName: "ການເດີນທາງທົດສອບ",
+      destination: "ນະຄອນຫຼວງວຽງຈັນ",
+      startDate: "2026-01-01",
+      endDate: "2026-01-05",
+      baseCurrency: "LAK",
+      status: "ACTIVE",
+      projectCode: "TEST",
+    },
+    ownerName: "Owner",
+    company: {
+      companyName: "ບໍລິສັດ ທົດສອບ",
+      companyAddress: "Vientiane",
+      companyPhone: "021-000000",
+      companyFax: "021-000001",
+    },
+    projectCode: "TEST",
+    destination: "ນະຄອນຫຼວງວຽງຈັນ",
+    expenses: [],
+    noBillExpenses: [],
+    reserveRemaining: null,
     participants: [...state.participants],
     totals: { budgetLak: 0, actualLak: 0, remainingLak: 0 },
     fcy: "USD",
@@ -173,6 +196,12 @@ vi.mock("../lib/reportModel", () => ({
     },
   }),
   buildPlanTable: () => ({ sections: [], totals: [0, 0, 0, 0, 0, 0, 0, 0, 0] }),
+  currencySlot: (fcy: string, currency: string, nativeAmount: number, lakAmount: number) =>
+    currency === "USD"
+      ? { offset: 2, value: nativeAmount, isLak: false }
+      : currency !== "LAK" && currency === fcy
+        ? { offset: 1, value: nativeAmount, isLak: false }
+        : { offset: 0, value: lakAmount, isLak: true },
 }));
 
 vi.mock("../lib/receiptImages", () => ({
@@ -325,10 +354,10 @@ describe("buildTripPdf — participants & status history", () => {
       await buildTripPdf(1);
 
       // Date instance → "YYYY-MM-DD HH:MM" with note appended.
-      expect(drewLineContaining("2026-01-01 08:30", "DRAFT -> ACTIVE", "by Alice", "Note: Trip started")).toBe(true);
+      expect(drewLineContaining("2026-01-01 08:30", "DRAFT -> ACTIVE", "ໂດຍ Alice", "ໝາຍເຫດ: Trip started")).toBe(true);
       // String timestamp → first 16 chars kept as-is; no note suffix.
-      expect(drewLineContaining("2026-01-05T17:00", "ACTIVE -> SUBMITTED", "by Bob")).toBe(true);
-      expect(state.drawnTexts.some((t) => t.includes("ACTIVE -> SUBMITTED") && t.includes("Note:"))).toBe(false);
+      expect(drewLineContaining("2026-01-05T17:00", "ACTIVE -> SUBMITTED", "ໂດຍ Bob")).toBe(true);
+      expect(state.drawnTexts.some((t) => t.includes("ACTIVE -> SUBMITTED") && t.includes("ໝາຍເຫດ:"))).toBe(false);
     });
 
     it("draws 'No status history available.' when there is no history", async () => {
@@ -336,7 +365,7 @@ describe("buildTripPdf — participants & status history", () => {
 
       await buildTripPdf(1);
 
-      expect(state.drawnTexts).toContain("No status history available.");
+      expect(state.drawnTexts).toContain("ບໍ່ມີປະຫວັດສະຖານະ");
     });
   });
 

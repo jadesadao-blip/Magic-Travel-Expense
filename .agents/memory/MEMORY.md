@@ -128,3 +128,4 @@
 - [Mobile jest TZ pinning](mobile-jest-tz-globalsetup.md) — date suites need UTC-negative TZ; pinned via jest globalSetup so bare `npx jest` matches `pnpm test`; do not remove.
 - [Radix Select programmatic value](radix-select-programmatic-value.md) — trigger keeps placeholder when value is set while the item list swaps; key-remount the Select; SelectValue children crash with removeChild.
 - [Expense default currency](expense-default-currency.md) — new-expense currency = single disbursed reserve currency > baseCurrency > LAK; web+mobile implement independently, keep in lockstep.
+- [PDF Lao font + table layout](pdf-lao-font-and-tables.md) — bold font needs ASCII glyphs (tofu fix), Lao diacritics need ≥26pt under header bars, tables must redraw headers on page break.

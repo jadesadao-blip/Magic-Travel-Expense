@@ -204,6 +204,38 @@ vi.mock("../lib/tripData", () => ({
 
 vi.mock("../lib/reportModel", () => ({
   buildTripReportModel: async () => ({
+    trip: {
+      id: 1,
+      ownerId: 1,
+      tripName: "ການເດີນທາງທົດສອບ",
+      destination: "ນະຄອນຫຼວງວຽງຈັນ",
+      startDate: "2026-01-01",
+      endDate: "2026-01-05",
+      baseCurrency: "LAK",
+      status: "ACTIVE",
+      projectCode: "TEST",
+    },
+    ownerName: "Owner",
+    company: {
+      companyName: "ບໍລິສັດ ທົດສອບ",
+      companyAddress: "Vientiane",
+      companyPhone: "021-000000",
+      companyFax: "021-000001",
+    },
+    projectCode: "TEST",
+    destination: "ນະຄອນຫຼວງວຽງຈັນ",
+    expenses: state.expenses.map(({ exp, catName }) => ({
+      date: exp.expenseDate,
+      description: exp.description,
+      categoryName: catName ?? null,
+      amountPaid: exp.amountPaid,
+      currency: exp.currency,
+      amountLak: exp.amountLak,
+      isNoBill: false,
+      remark: null,
+    })),
+    noBillExpenses: [],
+    reserveRemaining: null,
     participants: [],
     advancesByCurrency: [],
     multiCurrencyLedger: [],
@@ -217,6 +249,12 @@ vi.mock("../lib/reportModel", () => ({
     },
   }),
   buildPlanTable: () => ({ sections: [], totals: [0, 0, 0, 0, 0, 0, 0, 0, 0] }),
+  currencySlot: (fcy: string, currency: string, nativeAmount: number, lakAmount: number) =>
+    currency === "USD"
+      ? { offset: 2, value: nativeAmount, isLak: false }
+      : currency !== "LAK" && currency === fcy
+        ? { offset: 1, value: nativeAmount, isLak: false }
+        : { offset: 0, value: lakAmount, isLak: true },
 }));
 
 vi.mock("../lib/receiptImages", () => ({

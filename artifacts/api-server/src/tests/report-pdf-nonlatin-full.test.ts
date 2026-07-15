@@ -256,6 +256,70 @@ vi.mock("../lib/tripData", () => ({
 
 vi.mock("../lib/reportModel", () => ({
   buildTripReportModel: async () => ({
+    trip: {
+      id: 1,
+      ownerId: 1,
+      tripName: LAO_VI.tripName,
+      destination: LAO_VI.destination,
+      startDate: "2026-01-01",
+      endDate: "2026-01-05",
+      baseCurrency: "LAK",
+      status: "COMPLETED",
+      projectCode: LAO_VI.projectCode,
+    },
+    ownerName: LAO_VI.ownerName,
+    company: {
+      companyName: "ບໍລິສັດ ທົດສອບ ຈຳກັດ",
+      companyAddress: "Vientiane, ນະຄອນຫຼວງວຽງຈັນ",
+      companyPhone: "021-000000",
+      companyFax: "021-000001",
+    },
+    projectCode: LAO_VI.projectCode,
+    destination: LAO_VI.destination,
+    expenses: [
+      {
+        date: "2026-01-02",
+        description: LAO_VI.descLao,
+        categoryName: LAO_VI.categoryMeals,
+        amountPaid: 350000,
+        currency: "LAK",
+        amountLak: 350000,
+        isNoBill: false,
+        remark: null,
+      },
+      {
+        date: "2026-01-02",
+        description: LAO_VI.descVi,
+        categoryName: LAO_VI.categoryReserve,
+        amountPaid: 500000,
+        currency: "VND",
+        amountLak: 425000,
+        isNoBill: false,
+        remark: null,
+      },
+      {
+        date: "2026-01-03",
+        description: LAO_VI.descMixed,
+        categoryName: LAO_VI.categoryHotel,
+        amountPaid: 25,
+        currency: "USD",
+        amountLak: 550000,
+        isNoBill: true,
+        remark: LAO_VI.historyNote,
+      },
+    ],
+    noBillExpenses: [
+      {
+        date: "2026-01-03",
+        description: LAO_VI.descMixed,
+        categoryName: LAO_VI.categoryHotel,
+        amountPaid: 25,
+        currency: "USD",
+        amountLak: 550000,
+        isNoBill: true,
+        remark: LAO_VI.historyNote,
+      },
+    ],
     participants: [
       {
         fullName: LAO_VI.participant1,
@@ -297,6 +361,12 @@ vi.mock("../lib/reportModel", () => ({
     },
   }),
   buildPlanTable: () => ({ sections: [], totals: [0, 0, 0, 0, 0, 0, 0, 0, 0] }),
+  currencySlot: (fcy: string, currency: string, nativeAmount: number, lakAmount: number) =>
+    currency === "USD"
+      ? { offset: 2, value: nativeAmount, isLak: false }
+      : currency !== "LAK" && currency === fcy
+        ? { offset: 1, value: nativeAmount, isLak: false }
+        : { offset: 0, value: lakAmount, isLak: true },
 }));
 
 vi.mock("../lib/receiptImages", () => ({

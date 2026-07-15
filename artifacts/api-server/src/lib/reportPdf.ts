@@ -6,16 +6,13 @@ import fontkit from "@pdf-lib/fontkit";
 import {
   db,
   tripsTable,
-  usersTable,
-  budgetCategoriesTable,
-  dailyExpensesTable,
-  exchangeLogsTable,
   tripStatusHistoryTable,
   tripSettlementsTable,
 } from "@workspace/db";
-import { eq, asc, and, isNull, gte, lte, inArray } from "drizzle-orm";
+import { eq, asc, and, gte, lte, inArray } from "drizzle-orm";
 import { buildTripReportModel, buildPlanTable, currencySlot } from "./reportModel";
 import { fetchTripReceiptImages } from "./receiptImages";
+import { lakInWords } from "./laoNumber";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -141,30 +138,16 @@ function labelValue(ctx: DrawCtx, label: string, value: string, col = 0): void {
 
 export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   // ── Fetch all data ────────────────────────────────────────────────────────
-  const [tripRow] = await db
-    .select({ trip: tripsTable, ownerName: usersTable.fullName })
-    .from(tripsTable)
-    .innerJoin(usersTable, eq(tripsTable.ownerId, usersTable.id))
-    .where(eq(tripsTable.id, tripId));
+  const [statusHistory, settlementRows] = await Promise.all([
+    db.select().from(tripStatusHistoryTable).where(eq(tripStatusHistoryTable.tripId, tripId)).orderBy(asc(tripStatusHistoryTable.createdAt)),
+    db.select().from(tripSettlementsTable).where(eq(tripSettlementsTable.tripId, tripId)).limit(1),
+  ]);
 
-  if (!tripRow) throw new Error("Trip not found");
-  const { trip, ownerName } = tripRow;
-
-  const [categories, expenses, _exchangeLogs, statusHistory, settlementRows] =
-    await Promise.all([
-      db.select().from(budgetCategoriesTable).where(eq(budgetCategoriesTable.tripId, tripId)).orderBy(asc(budgetCategoriesTable.id)),
-      db.select({ exp: dailyExpensesTable, catName: budgetCategoriesTable.categoryName })
-        .from(dailyExpensesTable)
-        .leftJoin(budgetCategoriesTable, eq(dailyExpensesTable.categoryId, budgetCategoriesTable.id))
-        .where(and(eq(dailyExpensesTable.tripId, tripId), isNull(dailyExpensesTable.deletedAt)))
-        .orderBy(asc(dailyExpensesTable.expenseDate), asc(dailyExpensesTable.id)),
-      db.select().from(exchangeLogsTable).where(eq(exchangeLogsTable.tripId, tripId)).orderBy(asc(exchangeLogsTable.exchangeDate)),
-      db.select().from(tripStatusHistoryTable).where(eq(tripStatusHistoryTable.tripId, tripId)).orderBy(asc(tripStatusHistoryTable.createdAt)),
-      db.select().from(tripSettlementsTable).where(eq(tripSettlementsTable.tripId, tripId)).limit(1),
-    ]);
-
-  // Shared report model — used for participants, reserve remaining, etc.
+  // Shared report model — single source of truth for trip data, participants,
+  // plan table, expense rows, no-bill rows and reserve remaining. The PDF must
+  // render from the same model as the Excel export so the two never diverge.
   const model = await buildTripReportModel(tripId);
+  const { trip, ownerName, company } = model;
 
   // ── Build PDF ─────────────────────────────────────────────────────────────
   const doc = await PDFDocument.create();
@@ -194,6 +177,37 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
     pages,
   };
 
+  // ── Company / government header (mirrors the Excel addCompanyHeader) ─────
+  const centered = (text: string, size: number, font: PDFFont): void => {
+    const w = font.widthOfTextAtSize(text, size);
+    ctx.page.drawText(text, { x: MARGIN + (COL_WIDTH - w) / 2, y: ctx.y, size, font });
+    ctx.y -= size + 4;
+  };
+  const rightAligned = (text: string, size: number, font: PDFFont): void => {
+    const w = font.widthOfTextAtSize(text, size);
+    ctx.page.drawText(text, { x: MARGIN + COL_WIDTH - w, y: ctx.y, size, font });
+    ctx.y -= size + 3;
+  };
+  centered("ສາທາລະນະລັດ ປະຊາທິປະໄຕ ປະຊາຊົນລາວ", 11, boldFont);
+  centered("ສັນຕິພາບ ເອກະລາດ ປະຊາທິປະໄຕ ເອກະພາບ ວັດທະນະຖາວອນ", 9, regularFont);
+  centered("--------==== oOo ====--------", 9, regularFont);
+  ctx.y -= 4;
+  rightAligned(company.companyName, 9, boldFont);
+  rightAligned(company.companyAddress, 8, regularFont);
+  rightAligned(`ໂທ: ${company.companyPhone}   ແຟັກ: ${company.companyFax}`, 8, regularFont);
+  ctx.y -= 6;
+
+  // Project / task lines — same as the Excel plan sheet.
+  drawText(ctx, `ໂຄງການ: ${model.projectCode || "-"}`, MARGIN, { font: boldFont, size: 9 });
+  ctx.y -= 13;
+  drawText(
+    ctx,
+    `ໜ້າວຽກ: ເດີນທາງ${model.destination || "-"} ໃນວັນທີ ${fmtDate(trip.startDate)} – ${fmtDate(trip.endDate)}`,
+    MARGIN,
+    { size: 9 },
+  );
+  ctx.y -= 16;
+
   // ── Title ─────────────────────────────────────────────────────────────────
   ctx.page.drawText("ບົດລາຍງານຄ່າໃຊ້ຈ່າຍການເດີນທາງ", {
     x: MARGIN,
@@ -215,12 +229,12 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   const totalSpent = model.totals.actualLak;
 
   const summaryRows: [string, string, string, string][] = [
-    ["Trip Name", trip.tripName ?? "", "Status", trip.status],
-    ["Owner", ownerName ?? "", "Destination", trip.destination ?? ""],
-    ["Project Code", trip.projectCode ?? "-", "Base Currency", trip.baseCurrency],
-    ["Start Date", fmtDate(trip.startDate), "End Date", fmtDate(trip.endDate)],
-    ["Total Budget (LAK)", fmt(totalBudget), "Total Spent (LAK)", fmt(totalSpent)],
-    ["Balance (LAK)", fmt(totalBudget - totalSpent), "", ""],
+    ["ຊື່ການເດີນທາງ", trip.tripName ?? "", "ສະຖານະ", trip.status],
+    ["ເຈົ້າຂອງ", ownerName ?? "", "ຈຸດໝາຍປາຍທາງ", trip.destination ?? ""],
+    ["ລະຫັດໂຄງການ", trip.projectCode ?? "-", "ສະກຸນເງິນຫຼັກ", trip.baseCurrency],
+    ["ວັນທີເລີ່ມ", fmtDate(trip.startDate), "ວັນທີສິ້ນສຸດ", fmtDate(trip.endDate)],
+    ["ງົບປະມານລວມ (ກີບ)", fmt(totalBudget), "ໃຊ້ຈ່າຍລວມ (ກີບ)", fmt(totalSpent)],
+    ["ຍັງເຫຼືອ (ກີບ)", fmt(totalBudget - totalSpent), "", ""],
   ];
 
   for (const [l1, v1, l2, v2] of summaryRows) {
@@ -324,92 +338,89 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   }
   ctx.y -= 4;
 
-  // ── Section 3: Expense Timeline ───────────────────────────────────────────
-  sectionHeader(ctx, "3. ລາຍການຄ່າໃຊ້ຈ່າຍ");
+  // ── Section 3: Expense List (mirrors the Excel "ລາຍການຄ່າໃຊ້ຈ່າຍ" sheet) ──
+  sectionHeader(ctx, "3. ລາຍການຄ່າໃຊ້ຈ່າຍທັງໝົດ");
 
-  // Advance-cash ("ເງິນແຮ") is drawn in one currency (e.g. USD) and then
-  // exchanged into the local currency (e.g. VND) before being spent. The user
-  // wants those expenses expressed in the DRAWN currency, not the spent one.
-  // Derive the drawn currency from the advance-cash budget category and convert
-  // each such foreign-currency expense back via its LAK value.
-  const isAdvanceCashCat = (name: string | null | undefined): boolean =>
-    !!name && (name === "ເງິນແຮ" || /^V[.\s]/.test(name) || name.includes("ເງິນແຮ"));
-  const acDrawnCurrency = categories.find((c) => isAdvanceCashCat(c.categoryName))?.currency ?? "";
-  const acRate = acDrawnCurrency ? model.convert.rateOf(acDrawnCurrency) : 0;
-  const fmtAmt = (n: number, currency: string): string =>
-    ["LAK", "VND", "KRW", "JPY"].includes(currency)
-      ? n.toLocaleString("en-US", { maximumFractionDigits: 0 })
-      : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-  // Group by date
-  const byDate = new Map<string, typeof expenses>();
-  for (const e of expenses) {
-    const d = e.exp.expenseDate;
-    if (!byDate.has(d)) byDate.set(d, []);
-    byDate.get(d)!.push(e);
+  // Same columns as the Excel expense-list sheet: ລ/ດ | ວັນທີ | ເນື້ອໃນ | ໝວດ |
+  // LAK | FCY | USD | ໃບບິນ | ໝາຍເຫດ. Each amount lands ONLY in the currency
+  // column it was actually paid in (currencySlot — same rule as Excel).
+  const expRows = model.expenses;
+  const fcyHeader = fcy && fcy !== "LAK" && fcy !== "USD" ? fcy : "FCY";
+  const colW3 = [20, 48, 118, 78, 58, 55, 50, 42, 46]; // = 515 usable
+  const colX3: number[] = [];
+  {
+    let acc = MARGIN;
+    for (const w of colW3) {
+      colX3.push(acc);
+      acc += w;
+    }
   }
-
-  const colW3 = [120, 100, 70, 70, 60, 90];  // desc, category, amount, currency, rate, lak
-  const headers3 = ["Description", "Category", "Amount", "Currency", "Rate", "LAK"];
-
-  for (const [date, dayExps] of Array.from(byDate.entries()).sort()) {
-    ensureSpace(ctx, 18);
-    ctx.page.drawRectangle({ x: MARGIN, y: ctx.y - 14, width: COL_WIDTH, height: 16, color: rgb(0.95, 0.95, 0.98) });
-    const dayTotal = dayExps.reduce((s, e) => s + e.exp.amountLak, 0);
-    ctx.page.drawText(`Date: ${date}    Daily Total: ${fmt(dayTotal)} LAK`, {
-      x: MARGIN + 4, y: ctx.y - 11, size: 8, font: boldFont, color: rgb(0.1, 0.1, 0.4),
-    });
-    ctx.y -= 18;
-
-    // Column headers
-    ensureSpace(ctx, 14);
-    let x3 = MARGIN + 2;
+  const headers3 = ["ລ/ດ", "ວັນທີ", "ເນື້ອໃນ", "ໝວດ", "LAK", fcyHeader, "USD", "ໃບບິນ", "ໝາຍເຫດ"];
+  const drawExpenseHeader = (): void => {
+    ensureSpace(ctx, 16);
+    ctx.page.drawRectangle({ x: MARGIN, y: ctx.y - 14, width: COL_WIDTH, height: 16, color: rgb(0.18, 0.22, 0.35) });
     headers3.forEach((h, i) => {
-      ctx.page.drawText(h, { x: x3, y: ctx.y, size: 7, font: boldFont, color: rgb(0.3, 0.3, 0.3) });
-      x3 += colW3[i];
+      ctx.page.drawText(h, { x: colX3[i] + 2, y: ctx.y - 11, size: 7, font: boldFont, color: rgb(1, 1, 1) });
     });
-    ctx.y -= 12;
+    ctx.y -= 26;
+  };
+  drawExpenseHeader();
 
-    for (const { exp, catName } of dayExps) {
-      const showInDrawn =
-        isAdvanceCashCat(catName) &&
-        !!acDrawnCurrency &&
-        acDrawnCurrency !== "LAK" &&
-        exp.currency !== acDrawnCurrency &&
-        acRate > 0;
-      const dispAmount = showInDrawn ? exp.amountLak / acRate : exp.amountPaid;
-      const dispCurrency = showInDrawn ? acDrawnCurrency : exp.currency;
-      const dispRate = showInDrawn ? acRate : exp.exchangeRate;
-      // Wrap the description and category instead of truncating them —
-      // substring cuts destroyed Lao text mid-syllable.
-      const descLines = wrapText(regularFont, exp.description ?? "", 7, colW3[0] - 6);
-      const catLines = wrapText(regularFont, catName ?? "", 7, colW3[1] - 6);
-      const rowH = Math.max(descLines.length, catLines.length) * 10 + 2;
-      ensureSpace(ctx, rowH);
+  const totExp = [0, 0, 0];
+  if (expRows.length === 0) {
+    ensureSpace(ctx, 14);
+    drawText(ctx, "ບໍ່ມີລາຍການຄ່າໃຊ້ຈ່າຍ", MARGIN + 4, { size: 9, color: rgb(0.5, 0.5, 0.5) });
+    ctx.y -= 14;
+  } else {
+    expRows.forEach((e, i) => {
+      const slot = currencySlot(fcy, e.currency, e.amountPaid, e.amountLak);
+      totExp[slot.offset] += slot.value;
+      const descLines = wrapText(regularFont, e.description ?? "", 7, colW3[2] - 4);
+      const catLines = wrapText(regularFont, e.categoryName ?? "", 7, colW3[3] - 4);
+      const remarkLines = wrapText(regularFont, e.remark ?? "", 7, colW3[8] - 4);
+      const rowH = Math.max(descLines.length, catLines.length, remarkLines.length) * 9 + 3;
+      // Pagination-aware: if this row starts a new page, redraw the column header.
+      if (ctx.y - (rowH + 2) < MARGIN) {
+        ensureSpace(ctx, PAGE_HEIGHT); // force page break
+        drawExpenseHeader();
+      }
+      const amountCells = ["", "", ""];
+      amountCells[slot.offset] = fmtAmt2(slot.value, slot.isLak ? "LAK" : slot.offset === 1 ? fcyHeader : "USD");
       const cols: string[][] = [
+        [String(i + 1)],
+        [e.date],
         descLines,
         catLines,
-        [fmtAmt(dispAmount, dispCurrency)],
-        [dispCurrency],
-        [dispRate.toFixed(2)],
-        [fmt(exp.amountLak)],
+        [amountCells[0]],
+        [amountCells[1]],
+        [amountCells[2]],
+        [e.isNoBill ? "ບໍ່ມີໃບບິນ" : "ມີໃບບິນ"],
+        remarkLines,
       ];
-      let xv = MARGIN + 2;
-      cols.forEach((cellLines, i) => {
+      cols.forEach((cellLines, ci) => {
+        const color = ci === 7 && e.isNoBill ? rgb(0.8, 0.4, 0) : rgb(0, 0, 0);
         cellLines.forEach((v, li) => {
-          ctx.page.drawText(v, { x: xv, y: ctx.y - li * 10, size: 7, font: regularFont, color: rgb(0, 0, 0) });
+          if (v) ctx.page.drawText(v, { x: colX3[ci] + 2, y: ctx.y - li * 9, size: 7, font: regularFont, color });
         });
-        xv += colW3[i];
       });
       ctx.y -= rowH;
-    }
-    ctx.y -= 4;
-  }
+      drawLine(ctx, MARGIN, ctx.y, MARGIN + COL_WIDTH, rgb(0.9, 0.9, 0.9));
+      ctx.y -= 2;
+    });
 
-  if (expenses.length === 0) {
-    ensureSpace(ctx, 14);
-    drawText(ctx, "No expenses recorded.", MARGIN + 4, { size: 9, color: rgb(0.5, 0.5, 0.5) });
-    ctx.y -= 14;
+    // Grand total row — identical figures to the Excel sheet's ລວມທັງໝົດ row.
+    ensureSpace(ctx, 16);
+    ctx.page.drawRectangle({ x: MARGIN, y: ctx.y - 14, width: COL_WIDTH, height: 16, color: rgb(0.84, 0.86, 0.93) });
+    ctx.page.drawText("ລວມທັງໝົດ", { x: colX3[2] + 2, y: ctx.y - 11, size: 8, font: boldFont });
+    const totCells = [
+      fmtAmt2(totExp[0], "LAK"),
+      totExp[1] !== 0 ? fmtAmt2(totExp[1], fcyHeader) : "",
+      totExp[2] !== 0 ? fmtAmt2(totExp[2], "USD") : "",
+    ];
+    totCells.forEach((v, i) => {
+      if (v) ctx.page.drawText(v, { x: colX3[4 + i] + 2, y: ctx.y - 11, size: 7, font: boldFont });
+    });
+    ctx.y -= 20;
   }
   ctx.y -= 4;
 
@@ -436,8 +447,8 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
           ];
     for (const line of lines) {
       ensureSpace(ctx, 14);
-      labelValue(ctx, `Reserve Budget (${line.currency})`, fmt(line.budget), 0);
-      labelValue(ctx, `Reserve Spent (${line.currency})`, fmt(line.spent), 1);
+      labelValue(ctx, `ຮັບເງິນແຮ (${line.currency})`, fmt(line.budget), 0);
+      labelValue(ctx, `ໃຊ້ຈ່າຍຕົວຈິງ (${line.currency})`, fmt(line.spent), 1);
       ctx.y -= 14;
 
       // Positive remaining = cash to return (ສົ່ງຄືນ); negative = shortfall (ເງິນບໍ່ພໍ).
@@ -455,29 +466,35 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
     }
   } else {
     ensureSpace(ctx, 14);
-    drawText(ctx, "No reserve category.", MARGIN + 4, { size: 9, color: rgb(0.5, 0.5, 0.5) });
+    drawText(ctx, "ບໍ່ມີໝວດເງິນແຮ", MARGIN + 4, { size: 9, color: rgb(0.5, 0.5, 0.5) });
     ctx.y -= 14;
   }
 
   const settlement = settlementRows[0] ?? null;
   if (settlement) {
+    // Payment method shown in Lao, same wording the app uses.
+    const paymentMethodLao: Record<string, string> = {
+      CASH: "ເງິນສົດ",
+      BANK_TRANSFER: "ໂອນຜ່ານທະນາຄານ",
+      SALARY_DEDUCTION: "ຫັກເງິນເດືອນ",
+    };
     ensureSpace(ctx, 14);
-    labelValue(ctx, "Settlement Amount (LAK)", fmt(settlement.settlementAmount), 0);
-    labelValue(ctx, "Payment Method", settlement.paymentMethod, 1);
+    labelValue(ctx, "ມູນຄ່າສະສາງ (ກີບ)", fmt(settlement.settlementAmount), 0);
+    labelValue(ctx, "ວິທີການຈ່າຍ", paymentMethodLao[settlement.paymentMethod] ?? settlement.paymentMethod, 1);
     ctx.y -= 14;
     if (settlement.bankReference) {
       ensureSpace(ctx, 14);
-      labelValue(ctx, "Bank Reference", settlement.bankReference, 0);
+      labelValue(ctx, "ເລກອ້າງອີງທະນາຄານ", settlement.bankReference, 0);
       ctx.y -= 14;
     }
     if (settlement.paymentNote) {
       ensureSpace(ctx, 14);
-      labelValue(ctx, "Payment Note", settlement.paymentNote ?? "", 0);
+      labelValue(ctx, "ໝາຍເຫດການຈ່າຍ", settlement.paymentNote ?? "", 0);
       ctx.y -= 14;
     }
   } else {
     ensureSpace(ctx, 14);
-    drawText(ctx, "No settlement record yet.", MARGIN + 4, { size: 9, color: rgb(0.5, 0.5, 0.5) });
+    drawText(ctx, "ຍັງບໍ່ມີການສະສາງ", MARGIN + 4, { size: 9, color: rgb(0.5, 0.5, 0.5) });
     ctx.y -= 14;
   }
   ctx.y -= 6;
@@ -487,7 +504,7 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
 
   if (statusHistory.length === 0) {
     ensureSpace(ctx, 14);
-    drawText(ctx, "No status history available.", MARGIN + 4, { size: 9, color: rgb(0.5, 0.5, 0.5) });
+    drawText(ctx, "ບໍ່ມີປະຫວັດສະຖານະ", MARGIN + 4, { size: 9, color: rgb(0.5, 0.5, 0.5) });
     ctx.y -= 14;
   } else {
     for (const h of statusHistory) {
@@ -495,7 +512,7 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
       const ts = h.createdAt instanceof Date
         ? h.createdAt.toISOString().replace("T", " ").substring(0, 16)
         : String(h.createdAt).substring(0, 16);
-      const line = `${ts}  ${h.fromStatus} -> ${h.toStatus}  by ${h.changedByName ?? ""}${h.note ? "  Note: " + h.note : ""}`;
+      const line = `${ts}  ${h.fromStatus} -> ${h.toStatus}  ໂດຍ ${h.changedByName ?? ""}${h.note ? "  ໝາຍເຫດ: " + h.note : ""}`;
       drawText(ctx, line, MARGIN + 4, { size: 8 });
       ctx.y -= 13;
     }
@@ -522,7 +539,96 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   }
   ctx.y -= 6;
 
-  // ── Section 7: Attached receipt images (appendix) ─────────────────────────
+  // ── Section 7: No-bill payment certificate (Excel "ໃບຢັ້ງຢືນ (ບໍ່ມີໃບບິນ)") ──
+  sectionHeader(ctx, "7. ໃບຢັ້ງຢືນການຈ່າຍເງິນທີ່ບໍ່ມີໃບບິນ");
+
+  const noBill = model.noBillExpenses;
+  const colW7 = [22, 190, 105, 66, 66, 66]; // ລ/ດ | ລາຍການ | ພາກສ່ວນ/ຕຳແໜ່ງ | LAK | FCY | USD
+  const colX7: number[] = [];
+  {
+    let acc = MARGIN;
+    for (const w of colW7) {
+      colX7.push(acc);
+      acc += w;
+    }
+  }
+  const headers7 = ["ລ/ດ", "ລາຍການ", "ພາກສ່ວນ/ຕຳແໜ່ງ", "LAK", fcyHeader, "USD"];
+  const drawCertHeader = (): void => {
+    ensureSpace(ctx, 16);
+    ctx.page.drawRectangle({ x: MARGIN, y: ctx.y - 14, width: COL_WIDTH, height: 16, color: rgb(0.18, 0.22, 0.35) });
+    headers7.forEach((h, i) => {
+      ctx.page.drawText(h, { x: colX7[i] + 2, y: ctx.y - 11, size: 7, font: boldFont, color: rgb(1, 1, 1) });
+    });
+    ctx.y -= 26;
+  };
+  drawCertHeader();
+
+  const totCert = [0, 0, 0];
+  let certTotalLak = 0;
+  if (noBill.length === 0) {
+    ensureSpace(ctx, 14);
+    drawText(ctx, "ບໍ່ມີລາຍການທີ່ບໍ່ມີໃບບິນ", MARGIN + 4, { size: 9, color: rgb(0.5, 0.5, 0.5) });
+    ctx.y -= 14;
+  } else {
+    noBill.forEach((e, i) => {
+      certTotalLak += e.amountLak;
+      const slot = currencySlot(fcy, e.currency, e.amountPaid, e.amountLak);
+      totCert[slot.offset] += slot.value;
+      const descLines = wrapText(regularFont, e.description ?? "", 7, colW7[1] - 4);
+      const remarkLines = wrapText(regularFont, e.remark ?? "", 7, colW7[2] - 4);
+      const rowH = Math.max(descLines.length, remarkLines.length) * 9 + 3;
+      // Pagination-aware: if this row starts a new page, redraw the column header.
+      if (ctx.y - (rowH + 2) < MARGIN) {
+        ensureSpace(ctx, PAGE_HEIGHT); // force page break
+        drawCertHeader();
+      }
+      const amountCells = ["", "", ""];
+      amountCells[slot.offset] = fmtAmt2(slot.value, slot.isLak ? "LAK" : slot.offset === 1 ? fcyHeader : "USD");
+      const cols7: string[][] = [[String(i + 1)], descLines, remarkLines, [amountCells[0]], [amountCells[1]], [amountCells[2]]];
+      cols7.forEach((cellLines, ci) => {
+        cellLines.forEach((v, li) => {
+          if (v) ctx.page.drawText(v, { x: colX7[ci] + 2, y: ctx.y - li * 9, size: 7, font: regularFont });
+        });
+      });
+      ctx.y -= rowH;
+      drawLine(ctx, MARGIN, ctx.y, MARGIN + COL_WIDTH, rgb(0.9, 0.9, 0.9));
+      ctx.y -= 2;
+    });
+
+    // Total row + amount in words — same as the Excel certificate sheet.
+    ensureSpace(ctx, 16);
+    ctx.page.drawRectangle({ x: MARGIN, y: ctx.y - 14, width: COL_WIDTH, height: 16, color: rgb(0.84, 0.86, 0.93) });
+    ctx.page.drawText("ລວມທັງໝົດ", { x: colX7[1] + 2, y: ctx.y - 11, size: 8, font: boldFont });
+    const certCells = [
+      fmtAmt2(totCert[0], "LAK"),
+      totCert[1] !== 0 ? fmtAmt2(totCert[1], fcyHeader) : "",
+      totCert[2] !== 0 ? fmtAmt2(totCert[2], "USD") : "",
+    ];
+    certCells.forEach((v, i) => {
+      if (v) ctx.page.drawText(v, { x: colX7[3 + i] + 2, y: ctx.y - 11, size: 7, font: boldFont });
+    });
+    ctx.y -= 20;
+
+    const wordsLines = wrapText(regularFont, `ຂຽນເປັນຕົວໜັງສື: ${lakInWords(certTotalLak)}`, 8, COL_WIDTH);
+    for (const ln of wordsLines) {
+      ensureSpace(ctx, 12);
+      ctx.page.drawText(ln, { x: MARGIN + 4, y: ctx.y, size: 8, font: regularFont, color: rgb(0.25, 0.25, 0.25) });
+      ctx.y -= 12;
+    }
+  }
+  ctx.y -= 10;
+
+  // ── Signature footer (ຜູ້ຢັ້ງຢືນ | ພະແນກການເງິນ | ຜູ້ສະຫຼຸບ) ─────────────
+  ensureSpace(ctx, 70);
+  const sigLabels = ["ຜູ້ຢັ້ງຢືນ", "ພະແນກການເງິນ", "ຜູ້ສະຫຼຸບ"];
+  sigLabels.forEach((label, i) => {
+    const cellW = COL_WIDTH / 3;
+    const w = boldFont.widthOfTextAtSize(label, 9);
+    ctx.page.drawText(label, { x: MARGIN + i * cellW + (cellW - w) / 2, y: ctx.y, size: 9, font: boldFont });
+  });
+  ctx.y -= 60; // blank space for signatures
+
+  // ── Section 8: Attached receipt images (appendix) ─────────────────────────
   // Best-effort: a storage outage or a single bad file must never block the
   // report download; failures are listed as skipped items instead.
   let receipts: Awaited<ReturnType<typeof fetchTripReceiptImages>> = { images: [], skipped: [] };
@@ -533,7 +639,7 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   }
 
   if (receipts.images.length > 0 || receipts.skipped.length > 0) {
-    sectionHeader(ctx, "7. ໃບບິນຄັດຕິດ");
+    sectionHeader(ctx, "8. ໃບບິນຄັດຕິດ");
 
     const MAX_IMG_W = COL_WIDTH;
     const MAX_IMG_H = 480;
@@ -593,7 +699,7 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   // ── Footer on all pages ───────────────────────────────────────────────────
   const allPages = doc.getPages();
   allPages.forEach((p, idx) => {
-    p.drawText(`Page ${idx + 1} of ${allPages.length}  |  Generated ${new Date().toISOString().split("T")[0]}`, {
+    p.drawText(`ໜ້າ ${idx + 1} / ${allPages.length}  |  ວັນທີສ້າງ ${new Date().toISOString().split("T")[0]}`, {
       x: MARGIN,
       y: 20,
       size: 7,
