@@ -1246,7 +1246,15 @@ export default function TripNew() {
                 </button>
               </div>
 
-              <Select value={selectedDest} onValueChange={setSelectedDest}>
+              {/* key: force a full remount when the domestic/international
+                  toggle changes. Radix Select does not refresh the trigger's
+                  display text when `value` is set programmatically while the
+                  item list is swapped in the same render (edit-mode prefill
+                  sets destType AND selectedDest together), so the trigger kept
+                  showing the placeholder even though the saved country was
+                  restored. Remounting lets Radix pick up the value with the
+                  correct item list present from the start. */}
+              <Select key={destType} value={selectedDest} onValueChange={setSelectedDest}>
                 <SelectTrigger className="h-10">
                   <SelectValue
                     placeholder={
