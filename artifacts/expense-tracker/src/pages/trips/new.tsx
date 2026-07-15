@@ -29,6 +29,7 @@ import {
   TripInputStatus,
   type CurrentUser,
   customFetch,
+  ApiError,
 } from "@workspace/api-client-react";
 import {
   BUDGET_CURRENCIES,
@@ -401,6 +402,20 @@ function formatRateDate(isoStr: string): string {
   return `${parseInt(parts[2], 10)}/${parts[1]}`;
 }
 
+// Surface the server's own error message (e.g. a validation detail) after the
+// generic fallback copy, so a failed save tells the user WHY instead of only
+// "could not create/update the trip".
+function apiFailDesc(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) {
+    const serverMsg = (err.data as { error?: string } | null)?.error;
+    if (serverMsg && typeof serverMsg === "string") {
+      return `${fallback} (${serverMsg.slice(0, 200)})`;
+    }
+    return `${fallback} (HTTP ${err.status})`;
+  }
+  return fallback;
+}
+
 const FALLBACK_RATES: ExchangeRate[] = [
   { currency: "USD", rate: DEFAULT_USD_RATE },
   { currency: "CNY", rate: DEFAULT_CNY_RATE },
@@ -455,8 +470,8 @@ export default function TripNew() {
         toast({ title: t.tripNew.createSuccessTitle, description: t.tripNew.createSuccessDesc });
         setLocation(`/trips/${data.id}`);
       },
-      onError: () => {
-        toast({ variant: "destructive", title: t.common.errorTitle, description: t.tripNew.createFailDesc });
+      onError: (err) => {
+        toast({ variant: "destructive", title: t.common.errorTitle, description: apiFailDesc(err, t.tripNew.createFailDesc) });
       },
     },
   });
@@ -471,8 +486,8 @@ export default function TripNew() {
         toast({ title: t.tripNew.updateSuccessTitle, description: t.tripNew.updateSuccessDesc });
         setLocation(`/trips/${data.id}`);
       },
-      onError: () => {
-        toast({ variant: "destructive", title: t.common.errorTitle, description: t.tripNew.updateFailDesc });
+      onError: (err) => {
+        toast({ variant: "destructive", title: t.common.errorTitle, description: apiFailDesc(err, t.tripNew.updateFailDesc) });
       },
     },
   });
