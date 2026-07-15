@@ -16,6 +16,7 @@ import {
   useAddTripCollaborator,
   useRemoveTripCollaborator,
   customFetch,
+  ApiError,
 } from "@workspace/api-client-react";
 import type { TripCollaborator } from "@workspace/api-client-react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -307,11 +308,7 @@ export default function TripDetail() {
   } = useQuery<SubCat[]>({
     queryKey: ["advance-cash-sub-categories", "names"],
     enabled: !!currentUserForSubCats,
-    queryFn: async () => {
-      const res = await fetch("/api/advance-cash-sub-categories/names");
-      if (!res.ok) throw new Error(`advance-cash-sub-categories/names: ${res.status}`);
-      return res.json();
-    },
+    queryFn: () => customFetch<SubCat[]>("/api/advance-cash-sub-categories/names"),
   });
 
   const subCatMap = useMemo(
@@ -446,11 +443,7 @@ export default function TripDetail() {
     queryKey: ["trip-status-history", tripId],
     enabled: !!tripId,
     refetchInterval: 10_000,
-    queryFn: async () => {
-      const res = await fetch(`/api/trips/${tripId}/history`);
-      if (!res.ok) throw new Error(`history: ${res.status}`);
-      return res.json();
-    },
+    queryFn: () => customFetch<TripStatusHistoryItem[]>(`/api/trips/${tripId}/history`),
   });
 
   const historyRefresh = useLastRefreshed(isHistoryFetching, historyUpdatedAt);
@@ -588,26 +581,23 @@ export default function TripDetail() {
     if (!templateName.trim()) return;
     setTemplateSaving(true);
     try {
-      const res = await fetch(`/api/trips/${tripId}/save-as-template`, {
+      await customFetch(`/api/trips/${tripId}/save-as-template`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: templateName.trim(),
           baseCurrency: trip?.baseCurrency,
         }),
       });
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(data.error ?? `HTTP ${res.status}`);
-      }
       setSaveTemplateOpen(false);
       setTemplateName("");
       toast({ title: t.tripDetail.templateSaved });
     } catch (e) {
+      const apiErr =
+        e instanceof ApiError ? (e.data as { error?: string } | null)?.error : undefined;
       toast({
         variant: "destructive",
         title: t.common.errorTitle,
-        description: e instanceof Error ? e.message : t.tripDetail.saveFailed,
+        description: apiErr ?? (e instanceof Error ? e.message : t.tripDetail.saveFailed),
       });
     } finally {
       setTemplateSaving(false);

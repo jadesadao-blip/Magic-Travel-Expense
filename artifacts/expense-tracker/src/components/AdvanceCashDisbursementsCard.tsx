@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useI18n } from "@/i18n";
-import { customFetch } from "@workspace/api-client-react";
+import { customFetch, ApiError } from "@workspace/api-client-react";
 
 const CURRENCIES = ["LAK", "USD", "THB", "VND", "CNY", "EUR", "SGD", "JPY", "KRW", "MYR", "GBP"];
 
@@ -161,23 +161,25 @@ function AddDisbursementForm({ tripId, users, currentUserId, onSave, onCancel }:
 
   const mutation = useMutation({
     mutationFn: async () => {
-      const res = await fetch(`/api/trips/${tripId}/advance-cash`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          amount: parseFloat(amount),
-          currency,
-          exchangeRate: parseFloat(exchangeRate) || 1,
-          givenById: parseInt(givenById) || currentUserId,
-          givenAt,
-          note: note.trim() || undefined,
-        }),
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({})) as { error?: string };
-        throw new Error(body.error ?? `HTTP ${res.status}`);
+      try {
+        return await customFetch(`/api/trips/${tripId}/advance-cash`, {
+          method: "POST",
+          body: JSON.stringify({
+            amount: parseFloat(amount),
+            currency,
+            exchangeRate: parseFloat(exchangeRate) || 1,
+            givenById: parseInt(givenById) || currentUserId,
+            givenAt,
+            note: note.trim() || undefined,
+          }),
+        });
+      } catch (err) {
+        if (err instanceof ApiError) {
+          const body = err.data as { error?: string } | null;
+          throw new Error(body?.error ?? `HTTP ${err.status}`, { cause: err });
+        }
+        throw err;
       }
-      return res.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["advance-cash-records", tripId] });
@@ -320,12 +322,16 @@ function DisbursementRow({ record, tripId, isFinance, onDeleted }: DisbursementR
 
   const deleteMutation = useMutation({
     mutationFn: async () => {
-      const res = await fetch(`/api/trips/${tripId}/advance-cash/${record.id}`, {
-        method: "DELETE",
-      });
-      if (!res.ok && res.status !== 204) {
-        const body = await res.json().catch(() => ({})) as { error?: string };
-        throw new Error(body.error ?? `HTTP ${res.status}`);
+      try {
+        await customFetch(`/api/trips/${tripId}/advance-cash/${record.id}`, {
+          method: "DELETE",
+        });
+      } catch (err) {
+        if (err instanceof ApiError) {
+          const body = err.data as { error?: string } | null;
+          throw new Error(body?.error ?? `HTTP ${err.status}`, { cause: err });
+        }
+        throw err;
       }
     },
     onSuccess: () => {
@@ -447,9 +453,7 @@ export default function AdvanceCashDisbursementsCard({
   const { data, isLoading } = useQuery<AdvanceCashResponse>({
     queryKey: ["advance-cash-records", tripId],
     queryFn: async () => {
-      const res = await fetch(`/api/trips/${tripId}/advance-cash`);
-      if (!res.ok) throw new Error(`advance-cash: ${res.status}`);
-      return res.json() as Promise<AdvanceCashResponse>;
+      return customFetch<AdvanceCashResponse>(`/api/trips/${tripId}/advance-cash`);
     },
     enabled: !!tripId,
   });

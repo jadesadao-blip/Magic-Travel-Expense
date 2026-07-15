@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useGetCurrentUser } from "@workspace/api-client-react";
+import { useGetCurrentUser, customFetch, ApiError } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { Settings2 } from "lucide-react";
@@ -17,9 +17,7 @@ export default function AdminCompanySettings() {
   const { data: settings, isLoading, isError, refetch } = useQuery<Record<string, string>>({
     queryKey: ["/api/admin/company-settings"],
     queryFn: async () => {
-      const res = await fetch("/api/admin/company-settings");
-      if (!res.ok) throw new Error("Failed to load settings");
-      return res.json();
+      return customFetch<Record<string, string>>("/api/admin/company-settings");
     },
     enabled: isAdmin,
   });
@@ -41,16 +39,17 @@ export default function AdminCompanySettings() {
 
   const mutation = useMutation({
     mutationFn: async (data: Record<string, string>) => {
-      const res = await fetch("/api/admin/company-settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error((err as { error?: string }).error ?? "Failed to save settings");
+      try {
+        return await customFetch("/api/admin/company-settings", {
+          method: "PATCH",
+          body: JSON.stringify(data),
+        });
+      } catch (err) {
+        if (err instanceof ApiError) {
+          throw new Error((err.data as { error?: string } | null)?.error ?? "Failed to save settings", { cause: err });
+        }
+        throw err;
       }
-      return res.json();
     },
     onSuccess: () => {
       toast({ title: t.common.savedTitle });

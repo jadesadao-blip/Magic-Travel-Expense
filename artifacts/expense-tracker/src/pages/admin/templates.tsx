@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useGetCurrentUser } from "@workspace/api-client-react";
+import { useGetCurrentUser, customFetch, ApiError } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -86,9 +86,12 @@ function templateToForm(t: TripTemplate): TemplateFormState {
 }
 
 async function fetchTemplates(): Promise<TripTemplate[]> {
-  const res = await fetch("/api/trip-templates");
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json() as Promise<TripTemplate[]>;
+  try {
+    return await customFetch<TripTemplate[]>("/api/trip-templates");
+  } catch (err) {
+    if (err instanceof ApiError) throw new Error(`HTTP ${err.status}`, { cause: err });
+    throw err;
+  }
 }
 
 export default function AdminTemplates() {
@@ -181,14 +184,16 @@ export default function AdminTemplates() {
         ? `/api/trip-templates/${editingId}`
         : "/api/trip-templates";
       const method = editingId ? "PATCH" : "POST";
-      const res = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(data.error ?? `HTTP ${res.status}`);
+      try {
+        await customFetch(url, { method, body: JSON.stringify(payload) });
+      } catch (err) {
+        if (err instanceof ApiError) {
+          throw new Error(
+            (err.data as { error?: string } | null)?.error ?? `HTTP ${err.status}`,
+            { cause: err },
+          );
+        }
+        throw err;
       }
       invalidate();
       setDialogOpen(false);
@@ -207,10 +212,13 @@ export default function AdminTemplates() {
   async function handleDelete(tpl: TripTemplate) {
     if (!confirm(t.adminTemplates.confirmDelete(tpl.name))) return;
     try {
-      const res = await fetch(`/api/trip-templates/${tpl.id}`, { method: "DELETE" });
-      if (!res.ok && res.status !== 204) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(data.error ?? `HTTP ${res.status}`);
+      try {
+        await customFetch(`/api/trip-templates/${tpl.id}`, { method: "DELETE" });
+      } catch (err) {
+        if (err instanceof ApiError) {
+          throw new Error((err.data as { error?: string } | null)?.error ?? `HTTP ${err.status}`, { cause: err });
+        }
+        throw err;
       }
       invalidate();
       toast({ title: t.adminTemplates.toast.deleted });

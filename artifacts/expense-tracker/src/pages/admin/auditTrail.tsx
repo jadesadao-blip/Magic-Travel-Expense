@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { useGetCurrentUser } from "@workspace/api-client-react";
+import { useGetCurrentUser, customFetch, ApiError } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,12 +32,14 @@ interface ExportLog {
 }
 
 async function fetchExportHistory(): Promise<ExportLog[]> {
-  const res = await fetch("/api/export/history");
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+  try {
+    return await customFetch<ExportLog[]>("/api/export/history");
+  } catch (err) {
+    if (err instanceof ApiError) {
+      throw new Error((err.data as { error?: string } | null)?.error ?? `HTTP ${err.status}`, { cause: err });
+    }
+    throw err;
   }
-  return res.json();
 }
 
 function formatDate(d: string | null): string {

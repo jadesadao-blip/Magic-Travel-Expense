@@ -40,9 +40,14 @@ vi.mock("wouter", () => ({
 
 const mockUseGetCurrentUser = vi.fn();
 
-vi.mock("@workspace/api-client-react", () => ({
-  useGetCurrentUser: () => mockUseGetCurrentUser(),
-}));
+vi.mock("@workspace/api-client-react", async (importActual) => {
+  const actual = await importActual<typeof import("@workspace/api-client-react")>();
+  return {
+    useGetCurrentUser: () => mockUseGetCurrentUser(),
+    customFetch: actual.customFetch,
+    ApiError: actual.ApiError,
+  };
+});
 
 const mockToast = vi.fn();
 
@@ -93,11 +98,10 @@ function renderPage() {
 
 /** Build a Response-like object for the mocked global.fetch. */
 function jsonResponse(body: unknown, ok = true, status = 200): Response {
-  return {
-    ok,
-    status,
-    json: async () => body,
-  } as unknown as Response;
+  return new Response(JSON.stringify(body), {
+    status: ok ? status : status === 200 ? 500 : status,
+    headers: { "content-type": "application/json" },
+  });
 }
 
 function getExcelButton(): HTMLButtonElement {
@@ -234,15 +238,10 @@ describe("BatchExportPage — live preview panel", () => {
 function blobResponse(
   contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 ): Response {
-  return {
-    ok: true,
+  return new Response(new Blob(["binary"], { type: contentType }), {
     status: 200,
-    headers: {
-      get: (header: string) => (header === "content-type" ? contentType : null),
-    },
-    blob: async () => new Blob(["binary"], { type: contentType }),
-    json: async () => ({}),
-  } as unknown as Response;
+    headers: { "content-type": contentType },
+  });
 }
 
 /** A preview response used to put the buttons into an enabled state. */
@@ -355,13 +354,10 @@ describe("BatchExportPage — download handlers", () => {
         const url = String(input);
         if (url.includes("/preview")) return jsonResponse(PREVIEW_WITH_TRIPS);
         // PDF endpoint returns JSON (zero-trip fallback).
-        return {
-          ok: true,
-          status: 200,
-          headers: { get: (h: string) => (h === "content-type" ? "application/json" : null) },
-          json: async () => ({ error: "ບໍ່ມີການເດີນທາງທີ່ກົງກັບການກັ່ນຕອງ" }),
-          blob: async () => new Blob([]),
-        } as unknown as Response;
+        return new Response(
+          JSON.stringify({ error: "ບໍ່ມີການເດີນທາງທີ່ກົງກັບການກັ່ນຕອງ" }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
       },
     );
 

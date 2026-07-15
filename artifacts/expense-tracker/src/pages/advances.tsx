@@ -1,7 +1,7 @@
 import React from "react";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { useGetCurrentUser } from "@workspace/api-client-react";
+import { useGetCurrentUser, customFetch } from "@workspace/api-client-react";
 import { ArrowLeft, ShieldAlert, Wallet, TrendingUp, Clock, CheckCircle, FileX, Loader2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -95,12 +95,7 @@ const STATUS_CFG: Record<string, { className: string }> = {
 };
 
 async function fetchAdvances(): Promise<AdvanceEntry[]> {
-  const res = await fetch("/api/advances");
-  if (!res.ok) {
-    const d = await res.json().catch(() => ({}));
-    throw new Error((d as { error?: string }).error ?? `HTTP ${res.status}`);
-  }
-  return res.json();
+  return customFetch<AdvanceEntry[]>("/api/advances");
 }
 
 export default function AdvancesPage() {

@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useGetCurrentUser } from "@workspace/api-client-react";
+import { useGetCurrentUser, customFetch, ApiError } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { useI18n } from "@/i18n";
@@ -15,50 +15,59 @@ interface SubCategory {
 
 const QK = "/api/advance-cash-sub-categories/all";
 
-async function fetchAll(): Promise<SubCategory[]> {
-  const res = await fetch(QK);
-  if (!res.ok) {
-    const d = await res.json().catch(() => ({}));
-    throw new Error((d as { error?: string }).error ?? `HTTP ${res.status}`);
+function apiErrorMessage(err: unknown): string | null {
+  if (err instanceof ApiError) {
+    return (err.data as { error?: string } | null)?.error ?? `HTTP ${err.status}`;
   }
-  return res.json();
+  return null;
+}
+
+async function fetchAll(): Promise<SubCategory[]> {
+  try {
+    return await customFetch<SubCategory[]>(QK);
+  } catch (err) {
+    const msg = apiErrorMessage(err);
+    if (msg !== null) throw new Error(msg, { cause: err });
+    throw err;
+  }
 }
 
 async function apiPost(name: string): Promise<SubCategory> {
-  const res = await fetch("/api/advance-cash-sub-categories", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name }),
-  });
-  if (!res.ok) {
-    const d = await res.json().catch(() => ({}));
-    throw new Error((d as { error?: string }).error ?? `HTTP ${res.status}`);
+  try {
+    return await customFetch<SubCategory>("/api/advance-cash-sub-categories", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    });
+  } catch (err) {
+    const msg = apiErrorMessage(err);
+    if (msg !== null) throw new Error(msg, { cause: err });
+    throw err;
   }
-  return res.json();
 }
 
 async function apiPut(id: number, name: string): Promise<SubCategory> {
-  const res = await fetch(`/api/advance-cash-sub-categories/${id}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name }),
-  });
-  if (!res.ok) {
-    const d = await res.json().catch(() => ({}));
-    throw new Error((d as { error?: string }).error ?? `HTTP ${res.status}`);
+  try {
+    return await customFetch<SubCategory>(`/api/advance-cash-sub-categories/${id}`, {
+      method: "PUT",
+      body: JSON.stringify({ name }),
+    });
+  } catch (err) {
+    const msg = apiErrorMessage(err);
+    if (msg !== null) throw new Error(msg, { cause: err });
+    throw err;
   }
-  return res.json();
 }
 
 async function apiToggle(id: number): Promise<SubCategory> {
-  const res = await fetch(`/api/advance-cash-sub-categories/${id}/toggle`, {
-    method: "PATCH",
-  });
-  if (!res.ok) {
-    const d = await res.json().catch(() => ({}));
-    throw new Error((d as { error?: string }).error ?? `HTTP ${res.status}`);
+  try {
+    return await customFetch<SubCategory>(`/api/advance-cash-sub-categories/${id}/toggle`, {
+      method: "PATCH",
+    });
+  } catch (err) {
+    const msg = apiErrorMessage(err);
+    if (msg !== null) throw new Error(msg, { cause: err });
+    throw err;
   }
-  return res.json();
 }
 
 export default function AdminAdvanceCash() {

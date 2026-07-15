@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { useGetCurrentUser } from "@workspace/api-client-react";
+import { useGetCurrentUser, customFetch, ApiError } from "@workspace/api-client-react";
 import { ArrowLeft, ShieldAlert, FileSpreadsheet, FileText, Loader2, FileX, RefreshCw } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -79,14 +79,7 @@ export default function BatchExportPage() {
   } = useQuery<ExportPreview>({
     queryKey: ["export-preview", previewQueryString],
     enabled: allowed,
-    queryFn: async () => {
-      const res = await fetch(`/api/export/excel/preview?${previewQueryString}`);
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error((body as { error?: string }).error ?? `HTTP ${res.status}`);
-      }
-      return (await res.json()) as ExportPreview;
-    },
+    queryFn: () => customFetch<ExportPreview>(`/api/export/excel/preview?${previewQueryString}`),
   });
 
   const hasZeroTrips = preview != null && preview.tripCount === 0;
@@ -102,14 +95,10 @@ export default function BatchExportPage() {
     try {
       const params = buildExportParams(fromDate, toDate, selectedStatuses);
 
-      const res = await fetch(`/api/export/excel?${params.toString()}`);
+      const blob = await customFetch<Blob>(`/api/export/excel?${params.toString()}`, {
+        responseType: "blob",
+      });
 
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error((body as { error?: string }).error ?? `HTTP ${res.status}`);
-      }
-
-      const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const now = new Date().toISOString().split("T")[0];
       const a = document.createElement("a");
@@ -122,9 +111,11 @@ export default function BatchExportPage() {
 
       toast({ title: t.pageBatchExport.downloadSuccess, description: `trips_batch_${now}.xlsx` });
     } catch (err) {
+      const apiErr =
+        err instanceof ApiError ? (err.data as { error?: string } | null)?.error : undefined;
       toast({
         title: t.pageBatchExport.downloadFailed,
-        description: err instanceof Error ? err.message : "Unknown error",
+        description: apiErr ?? (err instanceof Error ? err.message : "Unknown error"),
         variant: "destructive",
       });
     } finally {
@@ -139,28 +130,22 @@ export default function BatchExportPage() {
     try {
       const params = buildExportParams(fromDate, toDate, selectedStatuses);
 
-      const res = await fetch(`/api/export/pdf?${params.toString()}`, {
-        signal: controller.signal,
-      });
-
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error((body as { error?: string }).error ?? `HTTP ${res.status}`);
-      }
+      const result = await customFetch<Blob | { error?: string }>(
+        `/api/export/pdf?${params.toString()}`,
+        { signal: controller.signal, responseType: "auto" },
+      );
 
       // Zero-trip case: server responds with JSON instead of a PDF blob.
-      const contentType = res.headers.get("content-type") ?? "";
-      if (!contentType.includes("application/pdf")) {
-        const body = await res.json().catch(() => ({}));
+      if (!(result instanceof Blob)) {
         toast({
           title: t.pageBatchExport.noData,
           description:
-            (body as { error?: string }).error ?? t.pageBatchExport.noTripsMatch,
+            (result as { error?: string } | null)?.error ?? t.pageBatchExport.noTripsMatch,
         });
         return;
       }
 
-      const blob = await res.blob();
+      const blob = result;
       const url = URL.createObjectURL(blob);
       const now = new Date().toISOString().split("T")[0];
       const a = document.createElement("a");
@@ -174,13 +159,13 @@ export default function BatchExportPage() {
       toast({ title: t.pageBatchExport.downloadSuccess, description: `trips_batch_${now}.pdf` });
     } catch (err) {
       const isAbort = err instanceof DOMException && err.name === "AbortError";
+      const apiErr =
+        err instanceof ApiError ? (err.data as { error?: string } | null)?.error : undefined;
       toast({
         title: t.pageBatchExport.downloadFailed,
         description: isAbort
           ? t.pageBatchExport.timeout
-          : err instanceof Error
-            ? err.message
-            : "Unknown error",
+          : apiErr ?? (err instanceof Error ? err.message : "Unknown error"),
         variant: "destructive",
       });
     } finally {

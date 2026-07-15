@@ -34,6 +34,12 @@ import type { ExchangeFormFields } from "../ExchangeLogCard";
 // ---------------------------------------------------------------------------
 
 vi.mock("@workspace/api-client-react", () => ({
+  customFetch: vi.fn((url: string) =>
+    fetch(url).then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    }),
+  ),
   useListExchangeLogs: vi.fn(),
   getListExchangeLogsQueryKey: vi.fn(() => []),
   useCreateExchangeLog: vi.fn(),
@@ -101,17 +107,20 @@ function Wrapper({
  * Returns a mock Response whose `.json()` resolves to `body`.
  */
 function okResponse(body: unknown): Response {
-  return {
-    ok: true,
-    json: () => Promise.resolve(body),
-  } as unknown as Response;
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
 }
 
 /**
  * Returns a mock Response that signals HTTP failure (ok: false).
  */
 function failResponse(): Response {
-  return { ok: false } as unknown as Response;
+  return new Response(JSON.stringify({}), {
+    status: 500,
+    headers: { "content-type": "application/json" },
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -187,7 +196,7 @@ describe("ExchangeFormBody – live-rate automatic retry", () => {
   // -------------------------------------------------------------------------
   it("cancels the pending retry when the currency pair changes before 3 s", async () => {
     // All fetches fail so a retry timer is always set.
-    fetchMock.mockResolvedValue(failResponse());
+    fetchMock.mockImplementation(async () => failResponse());
 
     render(<Wrapper />);
 
@@ -230,7 +239,7 @@ describe("ExchangeFormBody – live-rate automatic retry", () => {
   // 3. Unmounting cancels the pending retry
   // -------------------------------------------------------------------------
   it("cancels the pending retry when the component unmounts before 3 s", async () => {
-    fetchMock.mockResolvedValue(failResponse());
+    fetchMock.mockImplementation(async () => failResponse());
 
     // Spy on console.error to detect any React unmounted-state-update warning.
     const consoleErrorSpy = vi.spyOn(console, "error");
@@ -379,7 +388,7 @@ describe("ExchangeFormBody – periodic live-rate refresh", () => {
   // 5. Interval is cancelled when the component unmounts (no fetch at 60 s)
   // -------------------------------------------------------------------------
   it("cancels the 60 s interval when the component unmounts", async () => {
-    fetchMock.mockResolvedValue(okResponse({ rate: 18_000, fetchedAt: Date.now() }));
+    fetchMock.mockImplementation(async () => okResponse({ rate: 18_000, fetchedAt: Date.now() }));
 
     const consoleErrorSpy = vi.spyOn(console, "error");
 
@@ -413,7 +422,7 @@ describe("ExchangeFormBody – periodic live-rate refresh", () => {
   // -------------------------------------------------------------------------
   it("cancels the old interval when the currency pair changes", async () => {
     // All fetches succeed so no retry is scheduled.
-    fetchMock.mockResolvedValue(okResponse({ rate: 18_000, fetchedAt: Date.now() }));
+    fetchMock.mockImplementation(async () => okResponse({ rate: 18_000, fetchedAt: Date.now() }));
 
     render(<Wrapper />);
 
@@ -433,6 +442,8 @@ describe("ExchangeFormBody – periodic live-rate refresh", () => {
     const toCurrencySelect = screen.getByDisplayValue("LAK");
     await act(async () => {
       fireEvent.change(toCurrencySelect, { target: { value: "THB" } });
+      await Promise.resolve();
+      await Promise.resolve();
       await Promise.resolve();
       await Promise.resolve();
     });

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link, useLocation } from "wouter";
-import { getListTripsQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey, useTransitionTripStatus, useListExternalTrips } from "@workspace/api-client-react";
+import { getListTripsQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey, useTransitionTripStatus, useListExternalTrips, customFetch, ApiError } from "@workspace/api-client-react";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -296,21 +296,19 @@ export default function TripsList() {
   async function handleBulkDelete() {
     setIsBulkDeleting(true);
     try {
-      const res = await fetch("/api/admin/trips/bulk", {
+      await customFetch("/api/admin/trips/bulk", {
         method: "DELETE",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tripIds: Array.from(selectedIds) }),
       });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        alert(t.tripsList.deleteFailedWith((body as { error?: string }).error ?? res.status));
-        return;
-      }
       setSelectedIds(new Set());
       setShowBulkConfirm(false);
       await queryClient.invalidateQueries({ queryKey: getListTripsQueryKey() });
-    } catch {
-      alert(t.tripsList.deleteFailedNetwork);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        alert(t.tripsList.deleteFailedWith((err.data as { error?: string } | null)?.error ?? err.status));
+      } else {
+        alert(t.tripsList.deleteFailedNetwork);
+      }
     } finally {
       setIsBulkDeleting(false);
     }
@@ -344,15 +342,14 @@ export default function TripsList() {
     setDeletingId(id);
     setDeleteTarget(null);
     try {
-      const res = await fetch(`/api/trips/${id}`, { method: "DELETE" });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        alert(t.tripsList.deleteFailedWith((body as { error?: string }).error ?? res.status));
-        return;
-      }
+      await customFetch(`/api/trips/${id}`, { method: "DELETE" });
       await queryClient.invalidateQueries({ queryKey: getListTripsQueryKey() });
-    } catch {
-      alert(t.tripsList.deleteFailedNetwork);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        alert(t.tripsList.deleteFailedWith((err.data as { error?: string } | null)?.error ?? err.status));
+      } else {
+        alert(t.tripsList.deleteFailedNetwork);
+      }
     } finally {
       setDeletingId(null);
     }

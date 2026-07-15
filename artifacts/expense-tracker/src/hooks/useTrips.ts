@@ -1,5 +1,6 @@
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import type { Trip, Pagination } from "@workspace/api-client-react";
+import { customFetch, ApiError } from "@workspace/api-client-react";
 
 export interface TripsParams {
   page?: number;
@@ -32,12 +33,16 @@ export function useTrips(params: TripsParams = {}) {
   return useQuery<TripsListResult>({
     queryKey: ["/api/trips", params],
     queryFn: async ({ signal }) => {
-      const res = await fetch(url, { credentials: "include", signal });
-      if (!res.ok) {
-        const err = Object.assign(new Error("Failed to fetch trips"), { status: res.status });
-        throw err;
+      try {
+        return await customFetch<TripsListResult>(url, { credentials: "include", signal });
+      } catch (e) {
+        if (e instanceof ApiError) {
+          throw Object.assign(new Error("Failed to fetch trips", { cause: e }), {
+            status: e.status,
+          });
+        }
+        throw e;
       }
-      return res.json() as Promise<TripsListResult>;
     },
     staleTime: 30_000,
     // Keep the previous page's data visible while a new filter/search/page

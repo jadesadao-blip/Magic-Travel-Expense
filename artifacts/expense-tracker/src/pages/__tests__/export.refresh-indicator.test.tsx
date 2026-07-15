@@ -35,9 +35,14 @@ vi.mock("wouter", () => ({
 
 const mockUseGetCurrentUser = vi.fn();
 
-vi.mock("@workspace/api-client-react", () => ({
-  useGetCurrentUser: (...args: unknown[]) => mockUseGetCurrentUser(...args),
-}));
+vi.mock("@workspace/api-client-react", async (importActual) => {
+  const actual = await importActual<typeof import("@workspace/api-client-react")>();
+  return {
+    useGetCurrentUser: (...args: unknown[]) => mockUseGetCurrentUser(...args),
+    customFetch: actual.customFetch,
+    ApiError: actual.ApiError,
+  };
+});
 
 /* ── use-refetch-indicator hook ──────────────────────────────────────────── */
 
@@ -151,10 +156,12 @@ function setupFinanceUser() {
  * This satisfies the fetchHistory() call in useEffect without crashing.
  */
 function setupEmptyFetch() {
-  mockFetch.mockResolvedValue({
-    ok: true,
-    json: () => Promise.resolve([]),
-  });
+  mockFetch.mockResolvedValue(
+    new Response(JSON.stringify([]), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    }),
+  );
 }
 
 /**

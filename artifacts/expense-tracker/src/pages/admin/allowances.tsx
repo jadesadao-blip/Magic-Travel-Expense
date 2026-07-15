@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useGetCurrentUser } from "@workspace/api-client-react";
+import { useGetCurrentUser, customFetch } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { useI18n } from "@/i18n";
@@ -45,9 +45,7 @@ function DomesticTab({ canEdit }: { canEdit: boolean }) {
   const { data: rows = [], isLoading, isError, refetch } = useQuery<DomesticRow[]>({
     queryKey: ["/api/domestic-allowances"],
     queryFn: async () => {
-      const res = await fetch("/api/domestic-allowances");
-      if (!res.ok) throw new Error("Load failed");
-      return res.json();
+      return customFetch<DomesticRow[]>("/api/domestic-allowances");
     },
   });
 
@@ -75,12 +73,10 @@ function DomesticTab({ canEdit }: { canEdit: boolean }) {
     }
     setSaving(row.id);
     try {
-      const res = await fetch(`/api/domestic-allowances/${row.id}`, {
+      await customFetch(`/api/domestic-allowances/${row.id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ perDiemRate: meal, accommodationRate: hotel }),
       });
-      if (!res.ok) throw new Error("Save failed");
       await queryClient.invalidateQueries({ queryKey: ["/api/domestic-allowances"] });
       await queryClient.invalidateQueries({ queryKey: ["/api/users/levels"] });
       toast({ title: t.common.savedTitle });
@@ -184,9 +180,7 @@ function OverseasTab({ canEdit }: { canEdit: boolean }) {
   const { data: rows = [], isLoading, isError, refetch } = useQuery<OverseasRow[]>({
     queryKey: ["overseas-allowances"],
     queryFn: async () => {
-      const res = await fetch("/api/overseas-allowances");
-      if (!res.ok) throw new Error("Load failed");
-      return res.json();
+      return customFetch<OverseasRow[]>("/api/overseas-allowances");
     },
   });
 
@@ -230,12 +224,10 @@ function OverseasTab({ canEdit }: { canEdit: boolean }) {
           setSaving(false);
           return;
         }
-        const res = await fetch(`/api/overseas-allowances/${row.id}`, {
+        await customFetch(`/api/overseas-allowances/${row.id}`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ mealRate: val }),
         });
-        if (!res.ok) throw new Error(`Save failed for level ${lvl}`);
       }
       await queryClient.invalidateQueries({ queryKey: ["overseas-allowances"] });
       toast({ title: t.adminAllowances.ratesSaved });

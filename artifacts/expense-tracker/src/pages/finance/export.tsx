@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useLocation } from "wouter";
-import { useGetCurrentUser } from "@workspace/api-client-react";
+import { useGetCurrentUser, customFetch, ApiError } from "@workspace/api-client-react";
 import { ArrowLeft, ShieldAlert, FileSpreadsheet, Search, Download, Calendar, Tag, History, RotateCcw, User, X } from "lucide-react";
 import { useLastRefreshed } from "@/hooks/use-refetch-indicator";
 import { RefreshIndicator } from "@/components/RefreshIndicator";
@@ -115,16 +115,13 @@ export default function FinanceExportPage() {
       })();
       q.set("since", sinceDate);
       if (opts?.userId) q.set("userId", opts.userId);
-      const res = await fetch(`/api/export/history?${q.toString()}`);
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        throw new Error((d as { error?: string }).error ?? `HTTP ${res.status}`);
-      }
-      const data = await res.json() as ExportLog[];
+      const data = await customFetch<ExportLog[]>(`/api/export/history?${q.toString()}`);
       setHistory(data);
       setHistoryUpdatedAt(Date.now());
     } catch (err) {
-      setHistoryError(err instanceof Error ? err.message : t.pageFinanceExport.loadHistoryFailed);
+      const apiErr =
+        err instanceof ApiError ? (err.data as { error?: string } | null)?.error : undefined;
+      setHistoryError(apiErr ?? (err instanceof Error ? err.message : t.pageFinanceExport.loadHistoryFailed));
     } finally {
       setHistoryLoading(false);
     }
@@ -163,15 +160,12 @@ export default function FinanceExportPage() {
     setPreview(null);
     try {
       const qs = buildQueryString({ from, to, statuses: selectedStatuses });
-      const res = await fetch(`/api/export/excel/preview${qs ? `?${qs}` : ""}`);
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        throw new Error((d as { error?: string }).error ?? `HTTP ${res.status}`);
-      }
-      const data = await res.json() as PreviewResult;
+      const data = await customFetch<PreviewResult>(`/api/export/excel/preview${qs ? `?${qs}` : ""}`);
       setPreview(data);
     } catch (err) {
-      setPreviewError(err instanceof Error ? err.message : "Failed to load preview");
+      const apiErr =
+        err instanceof ApiError ? (err.data as { error?: string } | null)?.error : undefined;
+      setPreviewError(apiErr ?? (err instanceof Error ? err.message : "Failed to load preview"));
     } finally {
       setPreviewing(false);
     }
@@ -182,12 +176,7 @@ export default function FinanceExportPage() {
     try {
       const qs = buildQueryString({ from, to, statuses: selectedStatuses });
       const url = `/api/export/excel${qs ? `?${qs}` : ""}`;
-      const res = await fetch(url);
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        throw new Error((d as { error?: string }).error ?? `HTTP ${res.status}`);
-      }
-      const blob = await res.blob();
+      const blob = await customFetch<Blob>(url, { responseType: "blob" });
       const anchor = document.createElement("a");
       const now = new Date().toISOString().split("T")[0];
       anchor.href = URL.createObjectURL(blob);
@@ -196,7 +185,9 @@ export default function FinanceExportPage() {
       URL.revokeObjectURL(anchor.href);
       await fetchHistory({ userId: historyUserId || undefined, since: historyDateFrom || undefined });
     } catch (err) {
-      setPreviewError(err instanceof Error ? err.message : "Download failed");
+      const apiErr =
+        err instanceof ApiError ? (err.data as { error?: string } | null)?.error : undefined;
+      setPreviewError(apiErr ?? (err instanceof Error ? err.message : "Download failed"));
     } finally {
       setDownloading(false);
     }

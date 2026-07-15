@@ -24,9 +24,14 @@ vi.mock("wouter", () => ({
 
 const mockUseGetCurrentUser = vi.fn();
 
-vi.mock("@workspace/api-client-react", () => ({
-  useGetCurrentUser: (...args: unknown[]) => mockUseGetCurrentUser(...args),
-}));
+vi.mock("@workspace/api-client-react", async (importActual) => {
+  const actual = await importActual<typeof import("@workspace/api-client-react")>();
+  return {
+    useGetCurrentUser: (...args: unknown[]) => mockUseGetCurrentUser(...args),
+    customFetch: actual.customFetch,
+    ApiError: actual.ApiError,
+  };
+});
 
 /* ── use-refetch-indicator hook ──────────────────────────────────────────── */
 
@@ -138,17 +143,21 @@ function setupFinanceUser() {
 }
 
 function setupFailingFetch(errorMessage = "Network error") {
-  mockFetch.mockResolvedValue({
-    ok: false,
-    json: () => Promise.resolve({ error: errorMessage }),
-  });
+  mockFetch.mockResolvedValue(
+    new Response(JSON.stringify({ error: errorMessage }), {
+      status: 500,
+      headers: { "content-type": "application/json" },
+    }),
+  );
 }
 
 function setupSuccessfulFetch() {
-  mockFetch.mockResolvedValue({
-    ok: true,
-    json: () => Promise.resolve([]),
-  });
+  mockFetch.mockResolvedValue(
+    new Response(JSON.stringify([]), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    }),
+  );
 }
 
 /* ── Tests ────────────────────────────────────────────────────────────────── */

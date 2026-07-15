@@ -16,6 +16,7 @@ import {
   getGetSettlementPreviewQueryKey,
 } from "@workspace/api-client-react";
 import type { ExchangeLog, ExchangeLogSummaryItem } from "@workspace/api-client-react";
+import { customFetch } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import {
@@ -222,9 +223,9 @@ interface LiveRateResult {
 
 async function fetchLiveRateFromApi(from: string, to: string): Promise<LiveRateResult> {
   try {
-    const resp = await fetch(`${API_BASE}live-rate?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
-    if (!resp.ok) return { rate: null, fetchedAt: null };
-    return await resp.json() as LiveRateResult;
+    return await customFetch<LiveRateResult>(
+      `${API_BASE}live-rate?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+    );
   } catch {
     return { rate: null, fetchedAt: null };
   }

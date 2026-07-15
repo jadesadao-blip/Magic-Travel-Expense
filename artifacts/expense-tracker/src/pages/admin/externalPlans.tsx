@@ -1,6 +1,6 @@
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { useGetCurrentUser } from "@workspace/api-client-react";
+import { useGetCurrentUser, customFetch, ApiError } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, ShieldAlert, Globe, Eye } from "lucide-react";
@@ -23,13 +23,15 @@ interface ExternalPlanRow {
 }
 
 async function fetchExternalPlans(): Promise<ExternalPlanRow[]> {
-  const res = await fetch("/api/admin/external-trips");
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+  try {
+    const body = await customFetch<{ data?: ExternalPlanRow[] }>("/api/admin/external-trips");
+    return body.data ?? [];
+  } catch (err) {
+    if (err instanceof ApiError) {
+      throw new Error((err.data as { error?: string } | null)?.error ?? `HTTP ${err.status}`, { cause: err });
+    }
+    throw err;
   }
-  const body = await res.json();
-  return body.data ?? [];
 }
 
 function formatDate(iso: string | null): string {

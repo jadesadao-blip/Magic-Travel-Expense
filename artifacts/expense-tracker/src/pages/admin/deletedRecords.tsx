@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useGetCurrentUser } from "@workspace/api-client-react";
+import { useGetCurrentUser, customFetch, ApiError } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,46 +39,59 @@ interface DeletedExpense {
   deletedById: number | null;
 }
 
+function apiErrorMessage(err: unknown): string | null {
+  if (err instanceof ApiError) {
+    return (err.data as { error?: string } | null)?.error ?? `HTTP ${err.status}`;
+  }
+  return null;
+}
+
 async function fetchDeletedTrips(from?: string, to?: string): Promise<DeletedTrip[]> {
   const params = new URLSearchParams();
   if (from) params.set("from", from);
   if (to) params.set("to", to);
   const qs = params.toString();
-  const res = await fetch(`/api/admin/trips/deleted${qs ? `?${qs}` : ""}`);
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+  try {
+    const body = await customFetch<{ data?: DeletedTrip[] }>(`/api/admin/trips/deleted${qs ? `?${qs}` : ""}`);
+    return body.data ?? [];
+  } catch (err) {
+    const msg = apiErrorMessage(err);
+    if (msg !== null) throw new Error(msg, { cause: err });
+    throw err;
   }
-  const body = await res.json();
-  return body.data ?? [];
 }
 
 async function fetchDeletedExpenses(tripId?: string): Promise<DeletedExpense[]> {
   const params = new URLSearchParams();
   if (tripId) params.set("tripId", tripId);
   const qs = params.toString();
-  const res = await fetch(`/api/admin/expenses/deleted${qs ? `?${qs}` : ""}`);
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+  try {
+    const body = await customFetch<{ data?: DeletedExpense[] }>(`/api/admin/expenses/deleted${qs ? `?${qs}` : ""}`);
+    return body.data ?? [];
+  } catch (err) {
+    const msg = apiErrorMessage(err);
+    if (msg !== null) throw new Error(msg, { cause: err });
+    throw err;
   }
-  const body = await res.json();
-  return body.data ?? [];
 }
 
 async function restoreTrip(tripId: number): Promise<void> {
-  const res = await fetch(`/api/admin/trips/${tripId}/restore`, { method: "POST" });
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+  try {
+    await customFetch(`/api/admin/trips/${tripId}/restore`, { method: "POST" });
+  } catch (err) {
+    const msg = apiErrorMessage(err);
+    if (msg !== null) throw new Error(msg, { cause: err });
+    throw err;
   }
 }
 
 async function restoreExpense(expenseId: number): Promise<void> {
-  const res = await fetch(`/api/admin/expenses/${expenseId}/restore`, { method: "POST" });
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+  try {
+    await customFetch(`/api/admin/expenses/${expenseId}/restore`, { method: "POST" });
+  } catch (err) {
+    const msg = apiErrorMessage(err);
+    if (msg !== null) throw new Error(msg, { cause: err });
+    throw err;
   }
 }
 

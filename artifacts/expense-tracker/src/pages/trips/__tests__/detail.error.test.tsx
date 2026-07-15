@@ -34,6 +34,8 @@ const mockUseGetTrip = vi.fn();
 const mockUseGetTripTimeline = vi.fn();
 
 vi.mock("@workspace/api-client-react", () => ({
+  customFetch: vi.fn(async () => ({})),
+  ApiError: class ApiError extends Error {},
   useGetTrip: (...args: unknown[]) => mockUseGetTrip(...args),
   useGetTripTimeline: (...args: unknown[]) => mockUseGetTripTimeline(...args),
   useGetCurrentUser: () => ({ data: { id: 1, role: "EMPLOYEE" } }),

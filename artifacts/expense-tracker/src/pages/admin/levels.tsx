@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useGetCurrentUser } from "@workspace/api-client-react";
+import { useGetCurrentUser, customFetch, ApiError } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { ArrowLeft, ShieldAlert, Layers, Plus, Trash2, Globe, Edit } from "lucide-react";
@@ -29,22 +29,31 @@ const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8];
 
 // ── Fetch helpers ─────────────────────────────────────────────────────────────
 
-async function fetchLevels(): Promise<EmployeeLevel[]> {
-  const res = await fetch("/api/employee-levels");
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+function apiErrorMessage(err: unknown): string | null {
+  if (err instanceof ApiError) {
+    return (err.data as { error?: string } | null)?.error ?? `HTTP ${err.status}`;
   }
-  return res.json();
+  return null;
+}
+
+async function fetchLevels(): Promise<EmployeeLevel[]> {
+  try {
+    return await customFetch<EmployeeLevel[]>("/api/employee-levels");
+  } catch (err) {
+    const msg = apiErrorMessage(err);
+    if (msg !== null) throw new Error(msg, { cause: err });
+    throw err;
+  }
 }
 
 async function fetchOverseasRates(): Promise<OverseasCountryRates[]> {
-  const res = await fetch("/api/admin/per-diem-rates?type=overseas");
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+  try {
+    return await customFetch<OverseasCountryRates[]>("/api/admin/per-diem-rates?type=overseas");
+  } catch (err) {
+    const msg = apiErrorMessage(err);
+    if (msg !== null) throw new Error(msg, { cause: err });
+    throw err;
   }
-  return res.json();
 }
 
 interface LevelInput {
@@ -54,36 +63,38 @@ interface LevelInput {
 }
 
 async function postLevel(input: LevelInput): Promise<EmployeeLevel> {
-  const res = await fetch("/api/employee-levels", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+  try {
+    return await customFetch<EmployeeLevel>("/api/employee-levels", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  } catch (err) {
+    const msg = apiErrorMessage(err);
+    if (msg !== null) throw new Error(msg, { cause: err });
+    throw err;
   }
-  return res.json();
 }
 
 async function putLevel(id: number, input: LevelInput): Promise<EmployeeLevel> {
-  const res = await fetch(`/api/employee-levels/${id}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+  try {
+    return await customFetch<EmployeeLevel>(`/api/employee-levels/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(input),
+    });
+  } catch (err) {
+    const msg = apiErrorMessage(err);
+    if (msg !== null) throw new Error(msg, { cause: err });
+    throw err;
   }
-  return res.json();
 }
 
 async function deleteLevel(id: number): Promise<void> {
-  const res = await fetch(`/api/employee-levels/${id}`, { method: "DELETE" });
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+  try {
+    await customFetch(`/api/employee-levels/${id}`, { method: "DELETE" });
+  } catch (err) {
+    const msg = apiErrorMessage(err);
+    if (msg !== null) throw new Error(msg, { cause: err });
+    throw err;
   }
 }
 

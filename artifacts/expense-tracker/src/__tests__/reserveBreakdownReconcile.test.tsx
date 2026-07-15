@@ -157,6 +157,8 @@ vi.mock("@workspace/api-client-react", () => ({
   useRemoveTripCollaborator: () => mutationResult(),
   useSearchUsers: () => queryResult([]),
   getSearchUsersQueryKey: () => ["search-users"],
+  customFetch: (input: RequestInfo | URL) => fetch(input).then((r) => r.json()),
+  ApiError: class ApiError extends Error {},
 }));
 
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));

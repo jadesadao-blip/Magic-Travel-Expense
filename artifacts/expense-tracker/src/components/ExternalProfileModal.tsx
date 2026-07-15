@@ -4,6 +4,7 @@ import {
   useUpdateCurrentUser,
   useRequestUploadUrl,
   getGetCurrentUserQueryKey,
+  customFetch,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Camera, Loader2 } from "lucide-react";
@@ -71,12 +72,10 @@ export default function ExternalProfileModal({ open, onOpenChange }: ExternalPro
         body: file,
         headers: { "Content-Type": file.type },
       });
-      const finalizeRes = await fetch("/api/me/avatar", {
+      await customFetch("/api/me/avatar", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ objectPath }),
       });
-      if (!finalizeRes.ok) throw new Error("Avatar finalize failed");
       await qc.invalidateQueries({ queryKey: getGetCurrentUserQueryKey() });
       toast({ title: t.external.profileSaveSuccess });
     } catch {

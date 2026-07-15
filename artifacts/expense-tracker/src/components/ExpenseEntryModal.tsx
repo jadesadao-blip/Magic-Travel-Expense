@@ -11,6 +11,7 @@ import {
   getGetTripSummaryQueryKey,
   getGetSettlementPreviewQueryKey,
   getListExchangeLogsQueryKey,
+  customFetch,
   type TripDetail,
   type AttachmentInput,
 } from "@workspace/api-client-react";
@@ -191,9 +192,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     queryKey: ["advance-cash-sub-categories"],
     enabled: !!currentUser,
     queryFn: async () => {
-      const res = await fetch("/api/advance-cash-sub-categories");
-      if (!res.ok) throw new Error(`advance-cash-sub-categories: ${res.status}`);
-      return res.json();
+      return customFetch<SubCat[]>("/api/advance-cash-sub-categories");
     },
     staleTime: 5 * 60 * 1000,
   });

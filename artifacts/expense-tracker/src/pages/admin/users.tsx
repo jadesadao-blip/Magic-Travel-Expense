@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useGetCurrentUser } from "@workspace/api-client-react";
+import { useGetCurrentUser, customFetch, ApiError } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -59,65 +59,78 @@ type Gender = "MALE" | "FEMALE" | "UNSPECIFIED";
 
 type AssignableRole = "EMPLOYEE" | "PRESIDENT" | "FINANCE" | "ADMIN" | "SUPER_ADMIN";
 
-async function fetchAdminUsers(): Promise<AdminUser[]> {
-  const res = await fetch("/api/admin/users");
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+function apiErrorMessage(err: unknown): string | null {
+  if (err instanceof ApiError) {
+    return (err.data as { error?: string } | null)?.error ?? `HTTP ${err.status}`;
   }
-  return res.json();
+  return null;
+}
+
+async function fetchAdminUsers(): Promise<AdminUser[]> {
+  try {
+    return await customFetch<AdminUser[]>("/api/admin/users");
+  } catch (err) {
+    const msg = apiErrorMessage(err);
+    if (msg !== null) throw new Error(msg, { cause: err });
+    throw err;
+  }
 }
 
 async function fetchLevels(): Promise<EmployeeLevel[]> {
-  const res = await fetch("/api/employee-levels");
-  if (!res.ok) return [];
-  return res.json();
+  try {
+    return await customFetch<EmployeeLevel[]>("/api/employee-levels");
+  } catch (err) {
+    if (err instanceof ApiError) return [];
+    throw err;
+  }
 }
 
 async function patchUserRole(userId: number, role: AssignableRole): Promise<AdminUser> {
-  const res = await fetch(`/api/admin/users/${userId}/role`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ role }),
-  });
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+  try {
+    return await customFetch<AdminUser>(`/api/admin/users/${userId}/role`, {
+      method: "PATCH",
+      body: JSON.stringify({ role }),
+    });
+  } catch (err) {
+    const msg = apiErrorMessage(err);
+    if (msg !== null) throw new Error(msg, { cause: err });
+    throw err;
   }
-  return res.json();
 }
 
 async function patchUserLevel(userId: number, employeeLevelId: number | null): Promise<AdminUser> {
-  const res = await fetch(`/api/admin/users/${userId}/level`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ employeeLevelId }),
-  });
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+  try {
+    return await customFetch<AdminUser>(`/api/admin/users/${userId}/level`, {
+      method: "PATCH",
+      body: JSON.stringify({ employeeLevelId }),
+    });
+  } catch (err) {
+    const msg = apiErrorMessage(err);
+    if (msg !== null) throw new Error(msg, { cause: err });
+    throw err;
   }
-  return res.json();
 }
 
 async function patchUserStatus(userId: number, status: "PENDING" | "ACTIVE"): Promise<AdminUser> {
-  const res = await fetch(`/api/admin/users/${userId}/status`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ status }),
-  });
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+  try {
+    return await customFetch<AdminUser>(`/api/admin/users/${userId}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    });
+  } catch (err) {
+    const msg = apiErrorMessage(err);
+    if (msg !== null) throw new Error(msg, { cause: err });
+    throw err;
   }
-  return res.json();
 }
 
 async function deactivateUser(userId: number): Promise<void> {
-  const res = await fetch(`/api/admin/users/${userId}`, { method: "DELETE" });
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+  try {
+    await customFetch(`/api/admin/users/${userId}`, { method: "DELETE" });
+  } catch (err) {
+    const msg = apiErrorMessage(err);
+    if (msg !== null) throw new Error(msg, { cause: err });
+    throw err;
   }
 }
 
@@ -133,16 +146,16 @@ async function createUser(body: {
   employeeLevelId: number | null;
   department: string;
 }): Promise<AdminUser> {
-  const res = await fetch("/api/admin/users/create", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+  try {
+    return await customFetch<AdminUser>("/api/admin/users/create", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  } catch (err) {
+    const msg = apiErrorMessage(err);
+    if (msg !== null) throw new Error(msg, { cause: err });
+    throw err;
   }
-  return res.json();
 }
 
 interface EditUserPayload {
@@ -160,16 +173,16 @@ interface EditUserPayload {
 }
 
 async function patchUserFull(userId: number, body: EditUserPayload): Promise<AdminUser> {
-  const res = await fetch(`/api/admin/users/${userId}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+  try {
+    return await customFetch<AdminUser>(`/api/admin/users/${userId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    });
+  } catch (err) {
+    const msg = apiErrorMessage(err);
+    if (msg !== null) throw new Error(msg, { cause: err });
+    throw err;
   }
-  return res.json();
 }
 
 type PendingRole = Record<number, AssignableRole>;

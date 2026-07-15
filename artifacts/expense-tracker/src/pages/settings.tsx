@@ -5,6 +5,7 @@ import {
   useUpdateCurrentUser,
   useRequestUploadUrl,
   getGetCurrentUserQueryKey,
+  customFetch,
 } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -205,13 +206,10 @@ export default function Settings() {
         data: { name: file.name, size: file.size, contentType: file.type },
       });
       await fetch(uploadURL, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
-      const finalizeRes = await fetch("/api/me/avatar", {
+      const updated = await customFetch("/api/me/avatar", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ objectPath }),
       });
-      if (!finalizeRes.ok) throw new Error("Avatar finalize failed");
-      const updated = await finalizeRes.json();
       queryClient.setQueryData(getGetCurrentUserQueryKey(), updated);
       toast({ title: t.settings.toast.uploadOk, description: t.settings.toast.uploadOkDesc });
     } catch {
