@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useLocation } from "wouter";
 import { parseISO, differenceInCalendarDays } from "date-fns";
-import { parseLocalDate } from "@/lib/date";
 import {
   DndContext,
   closestCenter,
@@ -668,10 +667,11 @@ export default function TripNew() {
           currency?: string;
           attachments?: CategoryAttachment[];
         }>) {
-          const name =
-            c.categoryName && categoryNames.includes(c.categoryName)
-              ? c.categoryName
-              : (categoryNames[0] ?? "");
+          // Keep the trip's stored category name even when it is no longer in
+          // the master list (legacy/renamed categories). Coercing it to the
+          // first master category silently re-bucketed the rows, forcing the
+          // user to re-enter data on every edit.
+          const name = c.categoryName || (categoryNames[0] ?? "");
           if (!grouped.has(name)) grouped.set(name, []);
           grouped.get(name)!.push({
             id: crypto.randomUUID(),
@@ -1105,8 +1105,13 @@ export default function TripNew() {
         data: {
           tripName: tripName.trim(),
           destination: selectedDest,
-          startDate: parseLocalDate(startDate).toISOString(),
-          endDate: parseLocalDate(endDate).toISOString(),
+          // Send the picked date as a plain YYYY-MM-DD string. Converting via
+          // parseLocalDate(...).toISOString() shifts local midnight to UTC —
+          // in UTC+7 (Laos) that lands on the PREVIOUS day, so the server's
+          // toDateOnly() stored the day before the one the user picked and
+          // date edits appeared to "not save".
+          startDate,
+          endDate,
           baseCurrency,
           exchangeRates,
           replaceCategories: categories,
@@ -1127,8 +1132,9 @@ export default function TripNew() {
         data: {
           tripName: tripName.trim(),
           destination: selectedDest,
-          startDate: parseLocalDate(startDate).toISOString(),
-          endDate: parseLocalDate(endDate).toISOString(),
+          // Plain YYYY-MM-DD — see the comment on the update payload above.
+          startDate,
+          endDate,
           baseCurrency,
           status: "ACTIVE" as TripInputStatus,
           categories,

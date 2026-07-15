@@ -195,6 +195,11 @@ export default function BudgetCategoryBlock({
   const availableCategories = categoryNames.filter(
     (name) => name === block.categoryName || !usedCategories.includes(name),
   );
+  // Legacy trips can carry a category name that is no longer in the master
+  // list; keep it selectable so the edit form shows it instead of blank.
+  if (block.categoryName && !availableCategories.includes(block.categoryName)) {
+    availableCategories.unshift(block.categoryName);
+  }
 
   // ─── Accommodation helpers ─────────────────────────────────────────────
   function isOccupantInOtherRoom(participantId: string, currentRoomIdx: number): boolean {

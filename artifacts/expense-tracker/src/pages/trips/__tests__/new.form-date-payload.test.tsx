@@ -150,12 +150,10 @@ beforeEach(() => {
 // Tests
 // ---------------------------------------------------------------------------
 
-describe("TripNew form — startDate / endDate ISO serialisation under UTC-5", () => {
-  it("confirms the test environment is running under a negative UTC offset", () => {
-    expect(new Date().getTimezoneOffset()).toBeGreaterThan(0);
-  });
-
-  it("calls createTrip with startDate and endDate that start with the entered YYYY-MM-DD", async () => {
+describe("TripNew form — startDate / endDate date-only serialisation", () => {
+  // NOTE: the payload is now a plain YYYY-MM-DD string, which is timezone
+  // independent, so this suite no longer needs a pinned TZ to be meaningful.
+  it("calls createTrip with the exact YYYY-MM-DD strings the user entered", async () => {
     renderForm();
 
     const tripNameInput = screen.getByPlaceholderText("ເຊັ່ນ: ໄປວຽກຫຼວງພະບາງ");
@@ -181,7 +179,12 @@ describe("TripNew form — startDate / endDate ISO serialisation under UTC-5", (
       data: { startDate: string; endDate: string };
     };
 
-    expect(payload.data.startDate).toMatch(/^2026-01-15/);
-    expect(payload.data.endDate).toMatch(/^2026-01-20/);
+    // The payload must be the plain date-only string the user picked.
+    // Serialising via toISOString() is timezone-dependent: under a POSITIVE
+    // UTC offset (e.g. Laos UTC+7) local midnight converts to the PREVIOUS
+    // day in UTC, so the server stored the day before — date edits appeared
+    // to "not save". Date-only strings are timezone-proof.
+    expect(payload.data.startDate).toBe("2026-01-15");
+    expect(payload.data.endDate).toBe("2026-01-20");
   });
 });
