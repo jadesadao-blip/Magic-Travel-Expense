@@ -275,11 +275,23 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
       lines.forEach((ln, li) => {
         ctx.page.drawText(ln, { x: colX2[1] + 4, y: ctx.y - li * 9, size: 7, font: regularFont, color: rgb(0, 0, 0) });
       });
-      const remaining = r.budgetNative - r.actualNative;
+      // Mirror the Excel plan sheet exactly: currencySlot decides both the
+      // displayed value and its currency (third currencies fall back to their
+      // LAK equivalent) so row-level figures never diverge between formats.
+      const bSlot = currencySlot(fcy, r.currency, r.budgetNative, r.budgetLak);
+      const aSlot = currencySlot(fcy, r.currency, r.actualNative, r.actualLak);
+      const rSlot = currencySlot(
+        fcy,
+        r.currency,
+        r.budgetNative - r.actualNative,
+        r.budgetLak - r.actualLak,
+      );
+      const slotLabel = (s: { offset: 0 | 1 | 2 }) => (s.offset === 0 ? "LAK" : s.offset === 1 ? fcy : "USD");
+      const remaining = rSlot.value;
       const cells = [
-        `${fmtAmt2(r.budgetNative, r.currency)} ${r.currency}`,
-        `${fmtAmt2(r.actualNative, r.currency)} ${r.currency}`,
-        `${fmtAmt2(remaining, r.currency)} ${r.currency}`,
+        `${fmtAmt2(bSlot.value, slotLabel(bSlot))} ${slotLabel(bSlot)}`,
+        `${fmtAmt2(aSlot.value, slotLabel(aSlot))} ${slotLabel(aSlot)}`,
+        `${fmtAmt2(remaining, slotLabel(rSlot))} ${slotLabel(rSlot)}`,
       ];
       cells.forEach((val, i) => {
         const color = i === 2 && remaining < 0 ? rgb(0.8, 0.1, 0.1) : rgb(0, 0, 0);
