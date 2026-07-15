@@ -739,9 +739,24 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
         .returning();
 
       if (replaceCategories != null) {
-        await tx
-          .delete(budgetCategoriesTable)
+        // Snapshot the outgoing budget rows BEFORE deleting them so recorded
+        // expenses can be re-pointed at the replacement rows. Without this,
+        // the FK's ON DELETE SET NULL orphans every expense's categoryId on
+        // each plan edit — reserve (ເງິນແຮ) ledgers and per-category "spent"
+        // figures silently drop all previously recorded expenses.
+        const oldCategories = await tx
+          .select({
+            id: budgetCategoriesTable.id,
+            categoryName: budgetCategoriesTable.categoryName,
+            subItem: budgetCategoriesTable.subItem,
+            participantUserId: budgetCategoriesTable.participantUserId,
+          })
+          .from(budgetCategoriesTable)
           .where(eq(budgetCategoriesTable.tripId, txUpdated.id));
+        // NOTE: the old rows are deleted only AFTER the replacements are
+        // inserted and expenses re-pointed — deleting first would trigger the
+        // FK's ON DELETE SET NULL and null out every expense's categoryId
+        // before the remap can see it.
         if (replaceCategories.length > 0) {
           const rates = (txUpdated.exchangeRates ?? []) as {
             currency: string;
@@ -782,6 +797,64 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
               });
             }
           });
+
+          // Re-point recorded expenses from the deleted budget rows onto the
+          // matching replacement rows so plan edits never orphan spend data.
+          // Match precedence per old row:
+          //   1. same categoryName + subItem (row kept as-is / amount edited)
+          //   2. same categoryName + participantUserId (sub-item renamed)
+          //   3. same categoryName only when the name maps to a single new row
+          //      (e.g. the lone ເງິນແຮ reserve row) — ambiguous names skip.
+          const newRows = replaceCategories.map((c, idx) => ({
+            id: insertedCategories[idx]?.id,
+            categoryName: c.categoryName,
+            subItem: c.subItem ?? null,
+            participantUserId: resolveParticipantUserId(c.subItem),
+          }));
+          const byNameSub = new Map<string, number>();
+          const byNameUser = new Map<string, number>();
+          const byName = new Map<string, number | null>();
+          for (const r of newRows) {
+            if (r.id == null) continue;
+            byNameSub.set(`${r.categoryName}\u0000${r.subItem ?? ""}`, r.id);
+            if (r.participantUserId != null) {
+              const k = `${r.categoryName}\u0000u${r.participantUserId}`;
+              if (!byNameUser.has(k)) byNameUser.set(k, r.id);
+            }
+            // null marks an ambiguous name (multiple new rows share it).
+            byName.set(r.categoryName, byName.has(r.categoryName) ? null : r.id);
+          }
+          for (const old of oldCategories) {
+            const newId =
+              byNameSub.get(`${old.categoryName}\u0000${old.subItem ?? ""}`) ??
+              (old.participantUserId != null
+                ? byNameUser.get(`${old.categoryName}\u0000u${old.participantUserId}`)
+                : undefined) ??
+              byName.get(old.categoryName) ??
+              undefined;
+            if (newId != null && newId !== old.id) {
+              await tx
+                .update(dailyExpensesTable)
+                .set({ categoryId: newId })
+                .where(
+                  and(
+                    eq(dailyExpensesTable.tripId, txUpdated.id),
+                    eq(dailyExpensesTable.categoryId, old.id),
+                  ),
+                );
+            }
+          }
+        }
+        // Now that expenses point at the replacements, drop the old rows.
+        // Expenses whose category truly disappeared from the plan fall back
+        // to NULL via the FK — the intended behaviour for removed categories.
+        if (oldCategories.length > 0) {
+          await tx.delete(budgetCategoriesTable).where(
+            inArray(
+              budgetCategoriesTable.id,
+              oldCategories.map((c) => c.id),
+            ),
+          );
         }
       }
 

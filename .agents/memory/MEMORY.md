@@ -101,6 +101,7 @@
 - [DESIGN subagent rebuilds drop testIDs](design-subagent-testid-drop.md) — after any subagent screen rebuild, diff old vs new testIDs (git show HEAD) and re-add; drift lint only covers e2e, not jest.
 - [Report test mock contract](report-mock-contract.md) — mocks of reportModel need totals/fcy/buildPlanTable stub + receiptImages mock; buildPlanTable is the shared PDF/Excel plan source.
 - [Summary per-currency footer reconcile](summary-currency-subtotal-reconcile.md) — category table row cells & currencySubtotals footer must share the zero-rate fallback (raw kip when allocatedAmount===0) or zero-budget cats drop from the grand total.
+- [Plan-edit category remap](plan-edit-category-remap.md) — replaceCategories must remap daily_expenses old→new IN-TX before deleting old budget rows (FK SET NULL orphans expenses); legacy free-text destinations need an extra SelectItem.
 - [Clerk managed session lifetime](clerk-managed-session-lifetime.md) — Replit-managed Clerk can't change session duration (dashboard-only, no access); ~7-day default; forgot-password is built into <SignIn> password step.
 - [api-server dist rebuild race](api-server-dist-rebuild-race.md) — concurrent e2e suites clean+rebuild api-server dist; MODULE_NOT_FOUND in a webServer = another suite running, not a bug; refresh logs before tailing /tmp/logs.
 - [Nested native Alert dropped](nested-native-alert-dropped.md) — Alert.alert opened from another alert's onPress is silently discarded on iOS/Android; defer with setTimeout(~500) or use a dedicated button (broke external sign-out).

@@ -22,6 +22,7 @@ import { backfill as backfillFlightVisaParticipantId } from "./backfill-flight-v
 import { backfill as backfillBudgetRowParticipantId } from "./backfill-budget-row-participant-id";
 import { backfill as backfillPerDiemTravellerCategory } from "./backfill-perdiem-traveller-category";
 import { backfill as backfillPreTripExpenses } from "./backfill-pretrip-expenses";
+import { backfill as backfillOrphanedExpenseCategory } from "./backfill-orphaned-expense-category";
 
 // ── 1. Stale-row cleanup ───────────────────────────────────────────────────────
 
@@ -313,12 +314,26 @@ async function main() {
     }
   }
 
-  console.log("\n🩹 Step 8/8 — Pre-trip (flight/accommodation/visa) deduction backfill");
+  console.log("\n🩹 Step 8/9 — Pre-trip (flight/accommodation/visa) deduction backfill");
   const preTrip = await backfillPreTripExpenses();
   console.log(
     `  ✓ Pre-trip backfill: ${preTrip.rowsInserted} row(s) inserted across ` +
       `${preTrip.tripsBackfilled}/${preTrip.tripsScanned} trip(s)`,
   );
+
+  console.log("\n🩹 Step 9/9 — Orphaned manual expense → reserve category backfill");
+  const orphaned = await backfillOrphanedExpenseCategory();
+  console.log(
+    `  ✓ Orphaned-expense backfill: ${orphaned.rowsRepointed} expense(s) re-pointed across ` +
+      `${orphaned.tripsHealed}/${orphaned.tripsScanned} trip(s), ` +
+      `${orphaned.skipped.length} trip(s) skipped (reported)`,
+  );
+  if (orphaned.skipped.length > 0) {
+    console.log("  ⚠ Skipped trips (orphans left null, never guessed):");
+    for (const s of orphaned.skipped) {
+      console.log(`    trip #${s.tripId} (${s.orphanCount} orphan(s)): ${s.reason}`);
+    }
+  }
 
   console.log("\n═══════════════════════════════════════════════════════");
   console.log("  ✅  All seeds complete — safe to serve traffic");

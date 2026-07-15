@@ -1247,6 +1247,19 @@ export default function TripNew() {
                   />
                 </SelectTrigger>
                 <SelectContent>
+                  {/* Legacy trips (e.g. created before the fixed destination
+                      list, or on mobile's free-text input) can carry a value
+                      not present in the list. Offer it as an extra option so
+                      the edit form still SHOWS the stored destination instead
+                      of rendering an empty select. */}
+                  {selectedDest &&
+                    !(destType === "domestic" ? LAO_PROVINCES : INTERNATIONAL_DESTINATIONS).includes(
+                      selectedDest,
+                    ) && (
+                      <SelectItem key={selectedDest} value={selectedDest}>
+                        {localizeDestination(selectedDest, lang)}
+                      </SelectItem>
+                    )}
                   {(destType === "domestic" ? LAO_PROVINCES : INTERNATIONAL_DESTINATIONS).map(
                     (place) => (
                       <SelectItem key={place} value={place}>
