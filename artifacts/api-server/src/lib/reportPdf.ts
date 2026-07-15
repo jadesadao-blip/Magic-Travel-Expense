@@ -14,8 +14,8 @@ import {
   tripSettlementsTable,
 } from "@workspace/db";
 import { eq, asc, and, isNull, gte, lte, inArray } from "drizzle-orm";
-import { spentByCategories } from "./tripData";
-import { buildTripReportModel } from "./reportModel";
+import { buildTripReportModel, buildPlanTable, currencySlot } from "./reportModel";
+import { fetchTripReceiptImages } from "./receiptImages";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -81,6 +81,37 @@ function drawLine(ctx: DrawCtx, x1: number, y: number, x2: number, color = rgb(0
   ctx.page.drawLine({ start: { x: x1, y }, end: { x: x2, y }, thickness: 0.5, color });
 }
 
+/**
+ * Wrap `text` into lines no wider than `maxWidth` at `size`. Prefers breaking
+ * at spaces, but falls back to per-character breaks because Lao script has no
+ * inter-word spaces — this replaces the old `.substring(0, N)` truncation that
+ * cut Lao descriptions mid-word.
+ */
+function wrapText(font: PDFFont, text: string, size: number, maxWidth: number): string[] {
+  const str = (text ?? "").replace(/\s+/g, " ").trim();
+  if (!str) return [""];
+  const lines: string[] = [];
+  let current = "";
+  for (const ch of str) {
+    const candidate = current + ch;
+    if (font.widthOfTextAtSize(candidate, size) <= maxWidth) {
+      current = candidate;
+      continue;
+    }
+    // Overflow: try to break at the last space within the current line.
+    const lastSpace = current.lastIndexOf(" ");
+    if (lastSpace > 0) {
+      lines.push(current.slice(0, lastSpace));
+      current = current.slice(lastSpace + 1) + ch;
+    } else {
+      lines.push(current);
+      current = ch;
+    }
+  }
+  if (current) lines.push(current);
+  return lines.length > 0 ? lines : [""];
+}
+
 function sectionHeader(ctx: DrawCtx, title: string): void {
   ensureSpace(ctx, 30);
   ctx.page.drawRectangle({
@@ -132,7 +163,6 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
       db.select().from(tripSettlementsTable).where(eq(tripSettlementsTable.tripId, tripId)).limit(1),
     ]);
 
-  const spentMap = await spentByCategories(tripId);
   // Shared report model — used for participants, reserve remaining, etc.
   const model = await buildTripReportModel(tripId);
 
@@ -179,8 +209,10 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   // ── Section 1: Trip Summary ───────────────────────────────────────────────
   sectionHeader(ctx, "1. ສະຫຼຸບການເດີນທາງ");
 
-  const totalBudget = categories.reduce((s, c) => s + c.allocatedAmount * (c.rateSnapshot ?? 1), 0);
-  const totalSpent = expenses.reduce((s, e) => s + e.exp.amountLak, 0);
+  // Same figures the Excel report shows (shared report model) — the PDF must
+  // never recompute totals from its own queries or the two exports diverge.
+  const totalBudget = model.totals.budgetLak;
+  const totalSpent = model.totals.actualLak;
 
   const summaryRows: [string, string, string, string][] = [
     ["Trip Name", trip.tripName ?? "", "Status", trip.status],
@@ -202,52 +234,83 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   // ── Section 2: Budget vs Actual ───────────────────────────────────────────
   sectionHeader(ctx, "2. ງົບປະມານ ທຽບ ຄ່າໃຊ້ຈ່າຍຕົວຈິງ");
 
-  const colW = COL_WIDTH / 4;
-  const headers2 = ["Category", "Budget (LAK)", "Actual (LAK)", "Remaining"];
+  // The PDF renders the exact same plan table (sections I–V, per-row currency
+  // placement, per-currency grand totals) as the Excel plan sheet, built once
+  // in reportModel.buildPlanTable — single source of truth for both exports.
+  const planTable = buildPlanTable(model);
+  const fcy = model.fcy;
+
+  const fmtAmt2 = (n: number, currency: string): string =>
+    ["LAK", "VND", "KRW", "JPY"].includes(currency)
+      ? Math.round(n).toLocaleString("en-US")
+      : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  // Columns: idx | content | budget | actual | remaining
+  const colX2 = [MARGIN, MARGIN + 22, MARGIN + 275, MARGIN + 355, MARGIN + 435];
+  const contentW = colX2[2] - colX2[1] - 6;
+  const headers2 = ["#", "ເນື້ອໃນ", "ງົບປະມານ", "ຕົວຈິງ", "ຍັງເຫຼືອ"];
   ensureSpace(ctx, 16);
   ctx.page.drawRectangle({ x: MARGIN, y: ctx.y - 14, width: COL_WIDTH, height: 16, color: rgb(0.9, 0.92, 0.96) });
   headers2.forEach((h, i) => {
-    ctx.page.drawText(h, { x: MARGIN + i * colW + 4, y: ctx.y - 11, size: 8, font: boldFont, color: rgb(0.1, 0.1, 0.1) });
+    ctx.page.drawText(h, { x: colX2[i] + 4, y: ctx.y - 11, size: 8, font: boldFont, color: rgb(0.1, 0.1, 0.1) });
   });
   ctx.y -= 18;
   drawLine(ctx, MARGIN, ctx.y, MARGIN + COL_WIDTH);
   ctx.y -= 2;
 
-  // FIX2: group duplicate category names into a single line so identical
-  // categories (e.g. two "ອັດຕາກິນ" rows) are not listed separately.
-  const catAgg = new Map<string, { budget: number; spent: number }>();
-  for (const cat of categories) {
-    const name = cat.categoryName ?? "";
-    const budLak = cat.allocatedAmount * (cat.rateSnapshot ?? 1);
-    const spent = spentMap.get(cat.id) ?? 0;
-    const e = catAgg.get(name) ?? { budget: 0, spent: 0 };
-    e.budget += budLak;
-    e.spent += spent;
-    catAgg.set(name, e);
-  }
-  for (const [name, agg] of catAgg) {
-    ensureSpace(ctx, 13);
-    const rem = agg.budget - agg.spent;
-    const remColor = rem < 0 ? rgb(0.8, 0.1, 0.1) : rgb(0, 0, 0);
-    const row2 = [name, fmt(agg.budget), fmt(agg.spent), fmt(rem)];
-    row2.forEach((val, i) => {
-      const color = i === 3 ? remColor : rgb(0, 0, 0);
-      ctx.page.drawText(val, { x: MARGIN + i * colW + 4, y: ctx.y, size: 8, font: regularFont, color });
+  for (const section of planTable.sections) {
+    // Section header band (I. …, II. …)
+    ensureSpace(ctx, 15);
+    ctx.page.drawRectangle({ x: MARGIN, y: ctx.y - 11, width: COL_WIDTH, height: 14, color: rgb(0.91, 0.92, 0.96) });
+    ctx.page.drawText(`${section.roman}. ${section.title}`, {
+      x: MARGIN + 4, y: ctx.y - 8, size: 8, font: boldFont, color: rgb(0.1, 0.1, 0.35),
     });
-    ctx.y -= 13;
-    drawLine(ctx, MARGIN, ctx.y, MARGIN + COL_WIDTH, rgb(0.88, 0.88, 0.88));
-    ctx.y -= 1;
+    ctx.y -= 16;
+
+    for (const r of section.rows) {
+      const lines = wrapText(regularFont, r.content, 7, contentW);
+      const rowH = Math.max(lines.length * 9, 11);
+      ensureSpace(ctx, rowH + 2);
+      ctx.page.drawText(String(r.idx), { x: colX2[0] + 4, y: ctx.y, size: 7, font: regularFont, color: rgb(0, 0, 0) });
+      lines.forEach((ln, li) => {
+        ctx.page.drawText(ln, { x: colX2[1] + 4, y: ctx.y - li * 9, size: 7, font: regularFont, color: rgb(0, 0, 0) });
+      });
+      const remaining = r.budgetNative - r.actualNative;
+      const cells = [
+        `${fmtAmt2(r.budgetNative, r.currency)} ${r.currency}`,
+        `${fmtAmt2(r.actualNative, r.currency)} ${r.currency}`,
+        `${fmtAmt2(remaining, r.currency)} ${r.currency}`,
+      ];
+      cells.forEach((val, i) => {
+        const color = i === 2 && remaining < 0 ? rgb(0.8, 0.1, 0.1) : rgb(0, 0, 0);
+        ctx.page.drawText(val, { x: colX2[2 + i] + 4, y: ctx.y, size: 7, font: regularFont, color });
+      });
+      ctx.y -= rowH;
+      drawLine(ctx, MARGIN, ctx.y, MARGIN + COL_WIDTH, rgb(0.9, 0.9, 0.9));
+      ctx.y -= 2;
+    }
   }
 
-  // Totals row
-  ensureSpace(ctx, 16);
-  ctx.page.drawRectangle({ x: MARGIN, y: ctx.y - 14, width: COL_WIDTH, height: 16, color: rgb(0.9, 0.92, 0.96) });
-  const totRow = ["TOTAL", fmt(totalBudget), fmt(totalSpent), fmt(totalBudget - totalSpent)];
-  totRow.forEach((val, i) => {
-    const color = i === 3 && totalBudget - totalSpent < 0 ? rgb(0.8, 0.1, 0.1) : rgb(0.1, 0.1, 0.1);
-    ctx.page.drawText(val, { x: MARGIN + i * colW + 4, y: ctx.y - 11, size: 8, font: boldFont, color });
-  });
-  ctx.y -= 22;
+  // Per-currency grand totals — identical to the Excel plan sheet's total row.
+  const tot = planTable.totals;
+  const totalCurrencies: { label: string; b: number; a: number; r: number }[] = [
+    { label: "LAK", b: tot[0], a: tot[3], r: tot[6] },
+    { label: fcy && fcy !== "LAK" && fcy !== "USD" ? fcy : "", b: tot[1], a: tot[4], r: tot[7] },
+    { label: "USD", b: tot[2], a: tot[5], r: tot[8] },
+  ];
+  for (const t of totalCurrencies) {
+    if (!t.label || (t.b === 0 && t.a === 0 && t.r === 0 && t.label !== "LAK")) continue;
+    ensureSpace(ctx, 16);
+    ctx.page.drawRectangle({ x: MARGIN, y: ctx.y - 14, width: COL_WIDTH, height: 16, color: rgb(0.9, 0.92, 0.96) });
+    ctx.page.drawText(`ລວມ (${t.label})`, { x: colX2[1] + 4, y: ctx.y - 11, size: 8, font: boldFont, color: rgb(0.1, 0.1, 0.1) });
+    const vals = [t.b, t.a, t.r];
+    vals.forEach((v, i) => {
+      const color = i === 2 && v < 0 ? rgb(0.8, 0.1, 0.1) : rgb(0.1, 0.1, 0.1);
+      ctx.page.drawText(fmtAmt2(v, t.label), { x: colX2[2 + i] + 4, y: ctx.y - 11, size: 8, font: boldFont, color });
+    });
+    ctx.y -= 18;
+  }
+  ctx.y -= 4;
 
   // ── Section 3: Expense Timeline ───────────────────────────────────────────
   sectionHeader(ctx, "3. ລາຍການຄ່າໃຊ້ຈ່າຍ");
@@ -296,7 +359,6 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
     ctx.y -= 12;
 
     for (const { exp, catName } of dayExps) {
-      ensureSpace(ctx, 12);
       const showInDrawn =
         isAdvanceCashCat(catName) &&
         !!acDrawnCurrency &&
@@ -306,20 +368,28 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
       const dispAmount = showInDrawn ? exp.amountLak / acRate : exp.amountPaid;
       const dispCurrency = showInDrawn ? acDrawnCurrency : exp.currency;
       const dispRate = showInDrawn ? acRate : exp.exchangeRate;
-      const vals = [
-        (exp.description ?? "").substring(0, 20),
-        (catName ?? "").substring(0, 14),
-        fmtAmt(dispAmount, dispCurrency),
-        dispCurrency,
-        dispRate.toFixed(2),
-        fmt(exp.amountLak),
+      // Wrap the description and category instead of truncating them —
+      // substring cuts destroyed Lao text mid-syllable.
+      const descLines = wrapText(regularFont, exp.description ?? "", 7, colW3[0] - 6);
+      const catLines = wrapText(regularFont, catName ?? "", 7, colW3[1] - 6);
+      const rowH = Math.max(descLines.length, catLines.length) * 10 + 2;
+      ensureSpace(ctx, rowH);
+      const cols: string[][] = [
+        descLines,
+        catLines,
+        [fmtAmt(dispAmount, dispCurrency)],
+        [dispCurrency],
+        [dispRate.toFixed(2)],
+        [fmt(exp.amountLak)],
       ];
       let xv = MARGIN + 2;
-      vals.forEach((v, i) => {
-        ctx.page.drawText(v, { x: xv, y: ctx.y, size: 7, font: regularFont, color: rgb(0, 0, 0) });
+      cols.forEach((cellLines, i) => {
+        cellLines.forEach((v, li) => {
+          ctx.page.drawText(v, { x: xv, y: ctx.y - li * 10, size: 7, font: regularFont, color: rgb(0, 0, 0) });
+        });
         xv += colW3[i];
       });
-      ctx.y -= 12;
+      ctx.y -= rowH;
     }
     ctx.y -= 4;
   }
@@ -393,7 +463,7 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
       const ts = h.createdAt instanceof Date
         ? h.createdAt.toISOString().replace("T", " ").substring(0, 16)
         : String(h.createdAt).substring(0, 16);
-      const line = `${ts}  ${h.fromStatus} -> ${h.toStatus}  by ${h.changedByName ?? ""}${h.note ? "  Note: " + (h.note ?? "").substring(0, 40) : ""}`;
+      const line = `${ts}  ${h.fromStatus} -> ${h.toStatus}  by ${h.changedByName ?? ""}${h.note ? "  Note: " + h.note : ""}`;
       drawText(ctx, line, MARGIN + 4, { size: 8 });
       ctx.y -= 13;
     }
@@ -419,6 +489,74 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
     }
   }
   ctx.y -= 6;
+
+  // ── Section 7: Attached receipt images (appendix) ─────────────────────────
+  // Best-effort: a storage outage or a single bad file must never block the
+  // report download; failures are listed as skipped items instead.
+  let receipts: Awaited<ReturnType<typeof fetchTripReceiptImages>> = { images: [], skipped: [] };
+  try {
+    receipts = await fetchTripReceiptImages(tripId);
+  } catch {
+    // Wholesale failure (e.g. storage unreachable) → appendix simply omitted.
+  }
+
+  if (receipts.images.length > 0 || receipts.skipped.length > 0) {
+    sectionHeader(ctx, "7. ໃບບິນຄັດຕິດ");
+
+    const MAX_IMG_W = COL_WIDTH;
+    const MAX_IMG_H = 480;
+
+    for (const [i, img] of receipts.images.entries()) {
+      let embedded;
+      try {
+        embedded =
+          img.extension === "png" ? await doc.embedPng(img.bytes) : await doc.embedJpg(img.bytes);
+      } catch {
+        receipts.skipped.push({
+          attachmentId: img.attachmentId,
+          expenseId: img.expenseId,
+          description: img.description,
+          reason: "ບໍ່ສາມາດຝັງຮູບໄດ້",
+        });
+        continue;
+      }
+      const scale = Math.min(MAX_IMG_W / embedded.width, MAX_IMG_H / embedded.height, 1);
+      const w = embedded.width * scale;
+      const h = embedded.height * scale;
+
+      const amountStr =
+        img.currency === "LAK"
+          ? `${Math.round(img.amountLak).toLocaleString("en-US")} LAK`
+          : `${img.amountPaid.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${img.currency}`;
+      const labelLines = wrapText(boldFont, `${i + 1}. ${img.expenseDate} — ${img.description} — ${amountStr}`, 8, COL_WIDTH);
+      // Label + image must fit together; break page if needed. Account for the
+      // real wrapped-label height so long Lao labels never push the image
+      // below the bottom margin.
+      ensureSpace(ctx, labelLines.length * 11 + h + 15);
+      for (const ln of labelLines) {
+        ctx.page.drawText(ln, { x: MARGIN, y: ctx.y, size: 8, font: boldFont, color: rgb(0.1, 0.1, 0.35) });
+        ctx.y -= 11;
+      }
+      ctx.y -= h + 2;
+      ctx.page.drawImage(embedded, { x: MARGIN, y: ctx.y, width: w, height: h });
+      ctx.y -= 12;
+    }
+
+    if (receipts.skipped.length > 0) {
+      ensureSpace(ctx, 16);
+      drawText(ctx, "ເອກະສານທີ່ບໍ່ສາມາດສະແດງໄດ້:", MARGIN, { size: 8, font: boldFont });
+      ctx.y -= 12;
+      for (const s of receipts.skipped) {
+        const lines = wrapText(regularFont, `- ${s.description || `ລາຍການ #${s.expenseId}`}: ${s.reason}`, 8, COL_WIDTH);
+        for (const ln of lines) {
+          ensureSpace(ctx, 11);
+          ctx.page.drawText(ln, { x: MARGIN + 4, y: ctx.y, size: 8, font: regularFont, color: rgb(0.4, 0.4, 0.4) });
+          ctx.y -= 11;
+        }
+      }
+      ctx.y -= 6;
+    }
+  }
 
   // ── Footer on all pages ───────────────────────────────────────────────────
   const allPages = doc.getPages();

@@ -287,12 +287,19 @@ vi.mock("../lib/reportModel", () => ({
       spentLak: 425000,
       remainingLak: 10575000, // positive => Lao bold "ສົ່ງຄືນ (LAK)" label
     },
+    totals: { budgetLak: 0, actualLak: 0, remainingLak: 0 },
+    fcy: "USD",
     convert: {
       rateOf: (currency: string) => (currency === "USD" ? 22000 : currency === "LAK" ? 1 : 0.85),
       toLak: (amount: number, currency: string) => amount * (currency === "USD" ? 22000 : 1),
       fromLak: (amountLak: number, currency: string) => amountLak / (currency === "USD" ? 22000 : 1),
     },
   }),
+  buildPlanTable: () => ({ sections: [], totals: [0, 0, 0, 0, 0, 0, 0, 0, 0] }),
+}));
+
+vi.mock("../lib/receiptImages", () => ({
+  fetchTripReceiptImages: async () => ({ images: [], skipped: [] }),
 }));
 
 // NOTE: pdf-lib and @pdf-lib/fontkit are intentionally NOT mocked here so the

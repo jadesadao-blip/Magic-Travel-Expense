@@ -99,6 +99,168 @@ export interface TripReportModel {
   };
 }
 
+/**
+ * Places a single amount into ONLY the currency column it was actually paid in.
+ * The plan/certificate tables have three currency sub-columns (LAK | FCY | USD).
+ * An amount must land in exactly one of them — never converted and written
+ * across all three at once. Returns which sub-column to use (offset 0 = LAK,
+ * 1 = FCY, 2 = USD) plus the value and whether it is a whole-LAK figure.
+ * Any currency that is neither USD nor the trip's FCY falls back to the LAK
+ * column using the LAK-equivalent figure so the amount is never dropped.
+ */
+export function currencySlot(
+  fcy: string,
+  currency: string,
+  nativeAmount: number,
+  lakAmount: number,
+): { offset: 0 | 1 | 2; value: number; isLak: boolean } {
+  if (currency === "USD") return { offset: 2, value: nativeAmount, isLak: false };
+  if (currency !== "LAK" && currency === fcy)
+    return { offset: 1, value: nativeAmount, isLak: false };
+  return { offset: 0, value: lakAmount, isLak: true };
+}
+
+export function stripRoman(name: string): string {
+  return (name ?? "").replace(/^(VI|IV|V|III|II|I)\.\s*/, "").trim();
+}
+
+export function levelLabel(levelNumber: number, levelName: string, role: string): string {
+  let label = levelNumber > 0 ? `L${levelNumber}` : levelName || "";
+  if (levelNumber === 8) label += " (ປະທານ)";
+  else if (role) label += ` (${role})`;
+  return label.trim();
+}
+
+function fmtDateShort(d: string | Date | null | undefined): string {
+  if (!d) return "";
+  if (typeof d === "string") return d.split("T")[0];
+  return d.toISOString().split("T")[0];
+}
+
+export interface PlanRow {
+  idx: number;
+  content: string;
+  currency: string;
+  budgetNative: number;
+  actualNative: number;
+  budgetLak: number;
+  actualLak: number;
+}
+
+export interface PlanSection {
+  roman: string;
+  title: string;
+  rows: PlanRow[];
+}
+
+export interface PlanTable {
+  sections: PlanSection[];
+  /**
+   * Per-column running totals for the 9 currency cells: budget/actual/remaining
+   * (groups of 3) × LAK/FCY/USD. Each row contributes to exactly ONE column
+   * within each group (the currency it was paid in) so column totals stay
+   * meaningful instead of triple-counting a converted figure.
+   */
+  totals: number[];
+}
+
+/**
+ * Builds the AIDC plan table (sections I–V with per-row currency placement and
+ * per-currency grand totals) from the trip report model. This is the single
+ * source of truth consumed by BOTH the Excel plan sheet and the PDF budget
+ * section so their figures can never diverge.
+ */
+export function buildPlanTable(model: TripReportModel): PlanTable {
+  const { trip, fcy, convert, participants, sections, days } = model;
+  const nights = Math.max(days - 1, 0);
+  const getSection = (i: number) => sections.find((s) => s.index === i);
+
+  const totals = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  const out: PlanSection[] = [];
+
+  const addSection = (roman: string, title: string): PlanRow[] => {
+    const rows: PlanRow[] = [];
+    out.push({ roman, title, rows });
+    return rows;
+  };
+
+  const addRow = (
+    rows: PlanRow[],
+    content: string,
+    currency: string,
+    budgetNative: number,
+    actualNative: number,
+    budgetLak: number,
+    actualLak: number,
+  ): void => {
+    rows.push({
+      idx: rows.length + 1,
+      content,
+      currency,
+      budgetNative,
+      actualNative,
+      budgetLak,
+      actualLak,
+    });
+    const b = currencySlot(fcy, currency, budgetNative, budgetLak);
+    const a = currencySlot(fcy, currency, actualNative, actualLak);
+    const r = currencySlot(fcy, currency, budgetNative - actualNative, budgetLak - actualLak);
+    totals[b.offset] += b.value;
+    totals[3 + a.offset] += a.value;
+    totals[6 + r.offset] += r.value;
+  };
+
+  // Section I — Airfare (from budget categories + actual expenses)
+  const rowsI = addSection("I", "ຄ່າປີ້ຍົນໄປ-ກັບ");
+  const secI = getSection(1);
+  if (secI && secI.rows.length > 0) {
+    for (const r of secI.rows)
+      addRow(rowsI, r.subItem || stripRoman(r.categoryName), r.currency, r.budgetNative, r.actualNative, r.budgetLak, r.actualLak);
+  } else {
+    for (const p of participants) addRow(rowsI, `${p.fullName} (ໄປ-ກັບ)`, "LAK", 0, 0, 0, 0);
+  }
+
+  // Section II — Per-diem (computed per participant)
+  const rowsII = addSection("II", "ອັດຕາກິນຂອງພະນັກງານ");
+  for (const p of participants) {
+    const budgetLak =
+      p.perDiemCurrency === "USD" ? p.perDiemTotal * convert.rateOf("USD") : p.perDiemTotal;
+    const content = `${p.fullName} (${levelLabel(p.levelNumber, p.levelName, p.role)}) ເດີນທາງ ${fmtDateShort(trip.startDate)}–${fmtDateShort(trip.endDate)} ${p.perDiemFormula}`;
+    addRow(rowsII, content, p.perDiemCurrency, p.perDiemTotal, p.perDiemTotal, budgetLak, budgetLak);
+  }
+
+  // Section III — Accommodation (computed per participant/room)
+  const rowsIII = addSection("III", "ຄ່າທີ່ພັກ ຂອງພະນັກງານ");
+  for (const p of participants) {
+    const accomLak = p.accommodationPerNightLak * nights;
+    const accomNative = p.accommodationRateNative * nights;
+    const rateStr =
+      p.accommodationCurrency === "USD"
+        ? `${p.accommodationRateNative}$`
+        : `${Math.round(p.accommodationRateNative).toLocaleString()}₭`;
+    const content = `${p.fullName} ເດີນທາງ ${fmtDateShort(trip.startDate)}–${fmtDateShort(trip.endDate)}, ອັດຕາ 1ມື້=${rateStr} × ${nights}ຄືນ`;
+    addRow(rowsIII, content, p.accommodationCurrency, accomNative, accomNative, accomLak, accomLak);
+  }
+
+  // Section IV — Visa (from budget categories)
+  const rowsIV = addSection("IV", "ຄ່າວີຊ່າ");
+  const secIV = getSection(4);
+  if (secIV && secIV.rows.length > 0) {
+    for (const r of secIV.rows)
+      addRow(rowsIV, r.subItem || stripRoman(r.categoryName), r.currency, r.budgetNative, r.actualNative, r.budgetLak, r.actualLak);
+  }
+
+  // Section V — Reserve / ເງິນແຮ (from budget categories)
+  const rowsV = addSection("V", "ເງິນແຮ");
+  const secV = getSection(5);
+  if (secV && secV.rows.length > 0) {
+    for (const r of secV.rows)
+      addRow(rowsV, r.subItem || stripRoman(r.categoryName), r.currency, r.budgetNative, r.actualNative, r.budgetLak, r.actualLak);
+  }
+
+  return { sections: out, totals };
+}
+
 const SECTION_META: Record<number, { roman: string; title: string }> = {
   1: { roman: "I", title: "ຄ່າປີ້ຍົນໄປ-ກັບ" },
   2: { roman: "II", title: "ອັດຕາກິນຂອງພະນັກງານ" },

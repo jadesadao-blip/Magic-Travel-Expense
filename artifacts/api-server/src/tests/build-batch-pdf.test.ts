@@ -208,12 +208,19 @@ vi.mock("../lib/reportModel", () => ({
     advancesByCurrency: [],
     multiCurrencyLedger: [],
     ledgerCurrencies: [],
+    totals: { budgetLak: 0, actualLak: 0, remainingLak: 0 },
+    fcy: "USD",
     convert: {
       rateOf: (_currency: string) => 0,
       toLak: (amount: number) => amount,
       fromLak: (amountLak: number) => amountLak,
     },
   }),
+  buildPlanTable: () => ({ sections: [], totals: [0, 0, 0, 0, 0, 0, 0, 0, 0] }),
+}));
+
+vi.mock("../lib/receiptImages", () => ({
+  fetchTripReceiptImages: async () => ({ images: [], skipped: [] }),
 }));
 
 // ---------------------------------------------------------------------------

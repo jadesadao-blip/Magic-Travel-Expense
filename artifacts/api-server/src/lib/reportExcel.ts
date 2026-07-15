@@ -7,7 +7,13 @@ import {
   dailyExpensesTable,
 } from "@workspace/db";
 import { eq, asc, and, isNull, gte, lte, inArray } from "drizzle-orm";
-import { buildTripReportModel, type TripReportModel } from "./reportModel";
+import {
+  buildTripReportModel,
+  buildPlanTable,
+  currencySlot,
+  type TripReportModel,
+} from "./reportModel";
+import { fetchTripReceiptImages, imageDimensions } from "./receiptImages";
 import { lakInWords } from "./laoNumber";
 
 export interface BatchExcelFilters {
@@ -68,39 +74,6 @@ const THIN: Partial<ExcelJS.Borders> = {
 };
 
 /**
- * Places a single amount into ONLY the currency column it was actually paid in.
- * The plan and certificate tables both have three currency sub-columns
- * (LAK | FCY | USD). An amount must land in exactly one of them — it must never
- * be converted and written across all three at once (the previous behaviour,
- * which the accounting team flagged as wrong). Returns which sub-column to use
- * (offset 0 = LAK, 1 = FCY, 2 = USD) and the value/format for that column.
- * Any currency that is neither USD nor the trip's FCY falls back to the LAK
- * column using the LAK-equivalent figure so the amount is never dropped.
- */
-function currencySlot(
-  fcy: string,
-  currency: string,
-  nativeAmount: number,
-  lakAmount: number,
-): { offset: 0 | 1 | 2; value: number; numFmt: string } {
-  if (currency === "USD") return { offset: 2, value: nativeAmount, numFmt: FCY_FMT };
-  if (currency !== "LAK" && currency === fcy)
-    return { offset: 1, value: nativeAmount, numFmt: FCY_FMT };
-  return { offset: 0, value: lakAmount, numFmt: LAK_FMT };
-}
-
-function stripRoman(name: string): string {
-  return (name ?? "").replace(/^(VI|IV|V|III|II|I)\.\s*/, "").trim();
-}
-
-function levelLabel(levelNumber: number, levelName: string, role: string): string {
-  let label = levelNumber > 0 ? `L${levelNumber}` : levelName || "";
-  if (levelNumber === 8) label += " (ປະທານ)";
-  else if (role) label += ` (${role})`;
-  return label.trim();
-}
-
-/**
  * Single-trip export — redesigned to match the official AIDC company template.
  * Sheet 1 "ແຜນງົບ & ສະສາງ" holds the government/company header, the I–VI budget
  * vs actual plan and the running cash-clearing ledger. Sheet 2 is the no-bill
@@ -109,15 +82,169 @@ function levelLabel(levelNumber: number, levelName: string, role: string): strin
 export async function buildTripExcel(tripId: number): Promise<Buffer> {
   const model = await buildTripReportModel(tripId);
 
+  // Receipt images are best-effort: an object-storage outage must never block
+  // the report download, so failures degrade to an empty receipts sheet.
+  let receipts: Awaited<ReturnType<typeof fetchTripReceiptImages>> = { images: [], skipped: [] };
+  try {
+    receipts = await fetchTripReceiptImages(tripId);
+  } catch {
+    // fetchTripReceiptImages already logs per-file issues; a wholesale failure
+    // (e.g. storage unreachable) leaves the receipts sheet empty.
+  }
+
   const wb = new ExcelJS.Workbook();
   wb.creator = "Magic Travel Expense Manager";
   wb.created = new Date();
 
   buildPlanSheet(wb, model);
+  buildExpenseListSheet(wb, model);
   buildCertificateSheet(wb, model);
+  buildReceiptsSheet(wb, receipts);
 
   const arrayBuffer = await wb.xlsx.writeBuffer();
   return Buffer.from(arrayBuffer);
+}
+
+/**
+ * Sheet listing EVERY non-deleted expense of the trip — with-bill AND no-bill —
+ * mirroring the PDF's expense timeline. Amounts land only in the currency
+ * column they were actually paid in (LAK | FCY | USD), same rule as the plan
+ * and certificate sheets.
+ */
+function buildExpenseListSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
+  const { fcy, expenses } = model;
+  const LAST_COL = 9;
+  const ws = wb.addWorksheet("ລາຍການຄ່າໃຊ້ຈ່າຍ");
+
+  addCompanyHeader(ws, model, LAST_COL);
+
+  const titleRow = ws.addRow(["ລາຍການຄ່າໃຊ້ຈ່າຍທັງໝົດ"]);
+  ws.mergeCells(titleRow.number, 1, titleRow.number, LAST_COL);
+  titleRow.getCell(1).alignment = { horizontal: "center" };
+  titleRow.getCell(1).font = { name: LAO_FONT, bold: true, size: 13 };
+  ws.addRow([]);
+
+  const head = ws.addRow(["ລ/ດ", "ວັນທີ", "ເນື້ອໃນ", "ໝວດ", "LAK", fcy, "USD", "ໃບບິນ", "ໝາຍເຫດ"]);
+  headerStyle(ws, head);
+  head.eachCell((cell) => (cell.border = THIN));
+
+  const totExp = [0, 0, 0];
+  if (expenses.length === 0) {
+    const r = ws.addRow(["", "", "ບໍ່ມີລາຍການຄ່າໃຊ້ຈ່າຍ"]);
+    ws.mergeCells(r.number, 3, r.number, LAST_COL);
+  } else {
+    expenses.forEach((e, i) => {
+      const slot = currencySlot(fcy, e.currency, e.amountPaid, e.amountLak);
+      totExp[slot.offset] += slot.value;
+      const r = ws.addRow([
+        i + 1,
+        e.date,
+        e.description,
+        e.categoryName ?? "",
+        null,
+        null,
+        null,
+        e.isNoBill ? "ບໍ່ມີໃບບິນ" : "ມີໃບບິນ",
+        e.remark ?? "",
+      ]);
+      const col = 5 + slot.offset; // 5 = LAK, 6 = FCY, 7 = USD
+      r.getCell(col).value = slot.isLak ? Math.round(slot.value) : fmt(slot.value);
+      r.getCell(col).numFmt = slot.isLak ? LAK_FMT : FCY_FMT;
+      r.getCell(1).alignment = { horizontal: "center" };
+      r.getCell(3).alignment = { wrapText: true };
+      if (e.isNoBill) r.getCell(8).font = { name: LAO_FONT, color: { argb: "FFCC6600" } };
+      for (let c = 1; c <= LAST_COL; c++) r.getCell(c).border = THIN;
+    });
+  }
+
+  const totalRow = ws.addRow([
+    "", "", "ລວມທັງໝົດ", "",
+    Math.round(totExp[0]), fmt(totExp[1]), fmt(totExp[2]),
+    "", "",
+  ]);
+  totalRow.eachCell((cell, c) => {
+    cell.font = { name: LAO_FONT, bold: true };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD7DCEC" } };
+    cell.border = THIN;
+    if (c === 5) cell.numFmt = LAK_FMT;
+    if (c === 6 || c === 7) cell.numFmt = FCY_FMT;
+  });
+
+  ws.getColumn(1).width = 6;
+  ws.getColumn(2).width = 12;
+  ws.getColumn(3).width = 40;
+  ws.getColumn(4).width = 24;
+  for (let c = 5; c <= 7; c++) ws.getColumn(c).width = 15;
+  ws.getColumn(8).width = 12;
+  ws.getColumn(9).width = 24;
+}
+
+// Rendered box for embedded receipt images (pixels). Aspect ratio of the
+// original file is preserved within this box.
+const RECEIPT_MAX_W = 420;
+const RECEIPT_MAX_H = 340;
+const ROW_PX = 20; // approximate default row height in pixels
+
+/**
+ * Sheet embedding every attached receipt image, labeled with its expense date,
+ * description and amount. Unsupported/unreadable attachments are listed with
+ * the reason instead of silently disappearing.
+ */
+function buildReceiptsSheet(
+  wb: ExcelJS.Workbook,
+  receipts: { images: import("./receiptImages").ReceiptImage[]; skipped: import("./receiptImages").SkippedReceipt[] },
+): void {
+  const ws = wb.addWorksheet("ໃບບິນຄັດຕິດ");
+  ws.getColumn(1).width = 100;
+
+  const title = ws.addRow(["ຮູບໃບບິນຄັດຕິດ"]);
+  title.getCell(1).font = { name: LAO_FONT, bold: true, size: 13 };
+  ws.addRow([]);
+
+  if (receipts.images.length === 0 && receipts.skipped.length === 0) {
+    ws.addRow(["ບໍ່ມີໃບບິນຄັດຕິດ"]);
+    return;
+  }
+
+  receipts.images.forEach((img, i) => {
+    const amountStr =
+      img.currency === "LAK"
+        ? `${Math.round(img.amountLak).toLocaleString()} LAK`
+        : `${fmt(img.amountPaid).toLocaleString()} ${img.currency}`;
+    const label = ws.addRow([`${i + 1}. ${img.expenseDate} — ${img.description} — ${amountStr}`]);
+    label.getCell(1).font = { name: LAO_FONT, bold: true };
+
+    // Scale to fit the box while preserving aspect ratio.
+    const dims = imageDimensions(img.bytes, img.extension);
+    let w = RECEIPT_MAX_W;
+    let h = RECEIPT_MAX_H;
+    if (dims && dims.width > 0 && dims.height > 0) {
+      const scale = Math.min(RECEIPT_MAX_W / dims.width, RECEIPT_MAX_H / dims.height, 1);
+      w = Math.max(1, Math.round(dims.width * scale));
+      h = Math.max(1, Math.round(dims.height * scale));
+    }
+
+    const imageId = wb.addImage({ buffer: img.bytes as unknown as ExcelJS.Buffer, extension: img.extension });
+    // Anchor the image at the row right below the label.
+    const topRow = label.number; // 0-based anchor = label row (1-based) → next row
+    ws.addImage(imageId, {
+      tl: { col: 0, row: topRow },
+      ext: { width: w, height: h },
+      editAs: "oneCell",
+    });
+    // Reserve enough empty rows for the image plus a gap.
+    const rowsNeeded = Math.ceil(h / ROW_PX) + 2;
+    for (let r = 0; r < rowsNeeded; r++) ws.addRow([]);
+  });
+
+  if (receipts.skipped.length > 0) {
+    ws.addRow([]);
+    const sk = ws.addRow(["ເອກະສານທີ່ບໍ່ສາມາດສະແດງໄດ້:"]);
+    sk.getCell(1).font = { name: LAO_FONT, bold: true };
+    for (const s of receipts.skipped) {
+      ws.addRow([`- ${s.description || `ລາຍການ #${s.expenseId}`}: ${s.reason}`]);
+    }
+  }
 }
 
 function addCompanyHeader(
@@ -147,7 +274,7 @@ function addCompanyHeader(
 }
 
 function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
-  const { trip, projectCode, destination, fcy, convert, participants, sections, reserveRemaining, totals, days } = model;
+  const { trip, projectCode, destination, fcy, reserveRemaining } = model;
   const LAST_COL = 12;
   const ws = wb.addWorksheet("ແຜນງົບ & ສະສາງ");
 
@@ -190,55 +317,27 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
   }
 
   // ── Row builders ────────────────────────────────────────────────────────────
-  // Per-column running totals for the 9 currency cells: budget/actual/remaining
-  // (groups of 3) × LAK/FCY/USD. Each data row contributes to exactly ONE column
-  // within each group (the currency it was paid in), so the column totals stay
-  // meaningful instead of triple-counting a converted figure.
-  const tot = [0, 0, 0, 0, 0, 0, 0, 0, 0];
-
+  // Row contents and the 9 per-currency totals (budget/actual/remaining ×
+  // LAK/FCY/USD) now come from the shared plan table (reportModel) so the PDF
+  // report renders the exact same figures.
   const placeGroup = (
     row: ExcelJS.Row,
     start: number,
     currency: string,
     nativeAmount: number,
     lakAmount: number,
-  ): { offset: number; value: number } => {
+  ): void => {
     const slot = currencySlot(fcy, currency, nativeAmount, lakAmount);
     for (let i = 0; i < 3; i++) {
       const cell = row.getCell(start + i);
       cell.border = THIN;
       if (i === slot.offset) {
-        cell.value = slot.numFmt === LAK_FMT ? Math.round(slot.value) : fmt(slot.value);
-        cell.numFmt = slot.numFmt;
+        cell.value = slot.isLak ? Math.round(slot.value) : fmt(slot.value);
+        cell.numFmt = slot.isLak ? LAK_FMT : FCY_FMT;
       } else {
         cell.value = null;
       }
     }
-    return { offset: slot.offset, value: slot.value };
-  };
-
-  const dataRow = (
-    idx: string | number,
-    content: string,
-    currency: string,
-    budgetNative: number,
-    actualNative: number,
-    budgetLak: number,
-    actualLak: number,
-    note = "",
-  ): void => {
-    const row = ws.addRow([idx, content, null, null, null, null, null, null, null, null, null, note]);
-    const b = placeGroup(row, 3, currency, budgetNative, budgetLak);
-    const a = placeGroup(row, 6, currency, actualNative, actualLak);
-    const r = placeGroup(row, 9, currency, budgetNative - actualNative, budgetLak - actualLak);
-    tot[b.offset] += b.value;
-    tot[3 + a.offset] += a.value;
-    tot[6 + r.offset] += r.value;
-    row.getCell(1).alignment = { horizontal: "center" };
-    row.getCell(1).border = THIN;
-    row.getCell(2).alignment = { wrapText: true };
-    row.getCell(2).border = THIN;
-    row.getCell(12).border = THIN;
   };
 
   const sectionHeader = (roman: string, title: string): void => {
@@ -252,58 +351,22 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
     row.getCell(2).font = { name: LAO_FONT, bold: true };
   };
 
-  const getSection = (i: number) => sections.find((s) => s.index === i);
-  const nights = Math.max(days - 1, 0);
+  const planTable = buildPlanTable(model);
+  const tot = planTable.totals;
 
-  // Section I — Airfare (from budget categories + actual expenses)
-  sectionHeader("I", "ຄ່າປີ້ຍົນໄປ-ກັບ");
-  const secI = getSection(1);
-  if (secI && secI.rows.length > 0) {
-    secI.rows.forEach((r, i) =>
-      dataRow(i + 1, r.subItem || stripRoman(r.categoryName), r.currency, r.budgetNative, r.actualNative, r.budgetLak, r.actualLak),
-    );
-  } else {
-    participants.forEach((p, i) => dataRow(i + 1, `${p.fullName} (ໄປ-ກັບ)`, "LAK", 0, 0, 0, 0));
-  }
-
-  // Section II — Per-diem (computed per participant)
-  sectionHeader("II", "ອັດຕາກິນຂອງພະນັກງານ");
-  participants.forEach((p, i) => {
-    const budgetLak =
-      p.perDiemCurrency === "USD" ? p.perDiemTotal * convert.rateOf("USD") : p.perDiemTotal;
-    const content = `${p.fullName} (${levelLabel(p.levelNumber, p.levelName, p.role)}) ເດີນທາງ ${fmtDate(trip.startDate)}–${fmtDate(trip.endDate)} ${p.perDiemFormula}`;
-    dataRow(i + 1, content, p.perDiemCurrency, p.perDiemTotal, p.perDiemTotal, budgetLak, budgetLak);
-  });
-
-  // Section III — Accommodation (computed per participant/room)
-  sectionHeader("III", "ຄ່າທີ່ພັກ ຂອງພະນັກງານ");
-  participants.forEach((p, i) => {
-    const accomLak = p.accommodationPerNightLak * nights;
-    const accomNative = p.accommodationRateNative * nights;
-    const rateStr =
-      p.accommodationCurrency === "USD"
-        ? `${p.accommodationRateNative}$`
-        : `${Math.round(p.accommodationRateNative).toLocaleString()}₭`;
-    const content = `${p.fullName} ເດີນທາງ ${fmtDate(trip.startDate)}–${fmtDate(trip.endDate)}, ອັດຕາ 1ມື້=${rateStr} × ${nights}ຄືນ`;
-    dataRow(i + 1, content, p.accommodationCurrency, accomNative, accomNative, accomLak, accomLak);
-  });
-
-  // Section IV — Visa (from budget categories)
-  sectionHeader("IV", "ຄ່າວີຊ່າ");
-  const secIV = getSection(4);
-  if (secIV && secIV.rows.length > 0) {
-    secIV.rows.forEach((r, i) =>
-      dataRow(i + 1, r.subItem || stripRoman(r.categoryName), r.currency, r.budgetNative, r.actualNative, r.budgetLak, r.actualLak),
-    );
-  }
-
-  // Section V — Reserve / ເງິນແຮ (from budget categories)
-  sectionHeader("V", "ເງິນແຮ");
-  const secV = getSection(5);
-  if (secV && secV.rows.length > 0) {
-    secV.rows.forEach((r, i) =>
-      dataRow(i + 1, r.subItem || stripRoman(r.categoryName), r.currency, r.budgetNative, r.actualNative, r.budgetLak, r.actualLak),
-    );
+  for (const section of planTable.sections) {
+    sectionHeader(section.roman, section.title);
+    for (const r of section.rows) {
+      const row = ws.addRow([r.idx, r.content, null, null, null, null, null, null, null, null, null, ""]);
+      placeGroup(row, 3, r.currency, r.budgetNative, r.budgetLak);
+      placeGroup(row, 6, r.currency, r.actualNative, r.actualLak);
+      placeGroup(row, 9, r.currency, r.budgetNative - r.actualNative, r.budgetLak - r.actualLak);
+      row.getCell(1).alignment = { horizontal: "center" };
+      row.getCell(1).border = THIN;
+      row.getCell(2).alignment = { wrapText: true };
+      row.getCell(2).border = THIN;
+      row.getCell(12).border = THIN;
+    }
   }
 
   // ── Total row ───────────────────────────────────────────────────────────────
@@ -362,8 +425,6 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
   ws.getColumn(1).width = 14;
   ws.getColumn(2).width = 46;
   for (let c = 3; c <= LAST_COL; c++) ws.getColumn(c).width = 14;
-
-  void totals;
 }
 
 function buildCertificateSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
@@ -397,8 +458,8 @@ function buildCertificateSheet(wb: ExcelJS.Workbook, model: TripReportModel): vo
       totCert[slot.offset] += slot.value;
       const r = ws.addRow([i + 1, e.description, e.remark ?? "", null, null, null, e.currency]);
       const col = 4 + slot.offset; // 4 = LAK, 5 = FCY, 6 = USD
-      r.getCell(col).value = slot.numFmt === LAK_FMT ? Math.round(slot.value) : fmt(slot.value);
-      r.getCell(col).numFmt = slot.numFmt;
+      r.getCell(col).value = slot.isLak ? Math.round(slot.value) : fmt(slot.value);
+      r.getCell(col).numFmt = slot.isLak ? LAK_FMT : FCY_FMT;
       r.getCell(1).alignment = { horizontal: "center" };
       for (let c = 1; c <= LAST_COL; c++) r.getCell(c).border = THIN;
     });

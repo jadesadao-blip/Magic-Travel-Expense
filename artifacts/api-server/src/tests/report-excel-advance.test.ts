@@ -34,8 +34,16 @@ const state = vi.hoisted(() => ({
 // Mock: ../lib/reportModel
 // ---------------------------------------------------------------------------
 
-vi.mock("../lib/reportModel", () => ({
-  buildTripReportModel: vi.fn(async () => state.model),
+vi.mock("../lib/reportModel", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/reportModel")>();
+  return {
+    ...actual,
+    buildTripReportModel: vi.fn(async () => state.model),
+  };
+});
+
+vi.mock("../lib/receiptImages", () => ({
+  fetchTripReceiptImages: async () => ({ images: [], skipped: [] }),
 }));
 
 // ---------------------------------------------------------------------------
