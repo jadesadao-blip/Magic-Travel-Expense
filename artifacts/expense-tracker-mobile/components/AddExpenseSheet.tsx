@@ -83,6 +83,33 @@ function isAdvanceCash(categoryName: string | null | undefined): boolean {
   return categoryName === "ເງິນແຮ" || categoryName.startsWith("V.");
 }
 
+/**
+ * Default currency for a new expense — mirrors the web app's rule exactly:
+ * 1. If the reserve (ເງິນແຮ / V.) categories were disbursed in exactly one
+ *    distinct currency and it is a known picker currency, default to it.
+ * 2. Otherwise fall back to the trip base currency (if it is a known picker
+ *    currency).
+ * 3. Otherwise LAK.
+ */
+export function computeDefaultCurrency(trip: {
+  baseCurrency?: string | null;
+  categories?: { categoryName: string; currency?: string | null }[] | null;
+}): string {
+  const reserveCurrencies = new Set(
+    (trip.categories ?? [])
+      .filter((c) => isAdvanceCash(c.categoryName))
+      .map((c) => c.currency ?? "LAK"),
+  );
+  if (reserveCurrencies.size === 1) {
+    const c = [...reserveCurrencies][0];
+    if (c && CURRENCIES.includes(c)) return c;
+  }
+  if (trip.baseCurrency && CURRENCIES.includes(trip.baseCurrency)) {
+    return trip.baseCurrency;
+  }
+  return "LAK";
+}
+
 // Per-person categories (flight / visa / transport) where an expense is recorded
 // against one or more travellers and split equally, mirroring the web app so
 // each traveller's actual is attributed to their own budget row.
@@ -112,6 +139,13 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
     if (trip.categories?.length) return trip.categories[0].id;
     return null;
   }, [trip.categories]);
+
+  // Default the currency picker to the currency the reserve (ເງິນແຮ) was
+  // disbursed in when it is unambiguous, otherwise the trip base currency.
+  const defaultCurrency = useMemo(
+    () => computeDefaultCurrency(trip),
+    [trip],
+  );
 
   const { mutateAsync: requestUpload } = useRequestUploadUrl();
   const { mutateAsync: scanReceipt } = useScanReceipt();
@@ -169,7 +203,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
 
   const [description, setDescription] = useState(expense?.description ?? "");
   const [amount, setAmount] = useState(expense ? String(expense.amountPaid) : "");
-  const [currency, setCurrency] = useState(expense?.currency ?? trip.baseCurrency);
+  const [currency, setCurrency] = useState(expense?.currency ?? defaultCurrency);
   const [expenseDate, setExpenseDate] = useState(
     expense?.expenseDate ?? todayString()
   );
@@ -297,7 +331,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
     setUploadingExtra(false);
     setDescription("");
     setAmount("");
-    setCurrency(trip.baseCurrency);
+    setCurrency(defaultCurrency);
     setExpenseDate(todayString());
     setCategoryId(defaultCategoryId);
     setIsNoBill(false);

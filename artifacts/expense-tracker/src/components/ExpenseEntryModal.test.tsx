@@ -340,10 +340,11 @@ describe("ExpenseEntryModal save validation", () => {
     expect(mocks.createFn).toHaveBeenCalledTimes(1);
     const payload = mocks.createFn.mock.calls[0][0].data;
     expect(payload.splitMethod).toBe("CUSTOM");
-    // Default currency in the modal is LAK (rate 1), so amountLak = raw share.
+    // Default currency in the modal is the trip base currency (THB, rate 600),
+    // so each share is converted to LAK with that rate.
     expect(payload.splitDetails).toEqual([
-      { userId: 1, userName: "Mr Phou", allocatedRate: 0.6, allocatedAmountLak: 300 },
-      { userId: 2, userName: "Ms Noy", allocatedRate: 0.4, allocatedAmountLak: 200 },
+      { userId: 1, userName: "Mr Phou", allocatedRate: 0.6, allocatedAmountLak: 180000 },
+      { userId: 2, userName: "Ms Noy", allocatedRate: 0.4, allocatedAmountLak: 120000 },
     ]);
   });
 
@@ -469,8 +470,8 @@ describe("ExpenseEntryModal save validation", () => {
         data: expect.objectContaining({
           description: "Lunch",
           amountPaid: 100,
-          currency: "LAK",
-          exchangeRate: 1,
+          currency: "THB",
+          exchangeRate: 600,
           isNoBill: false,
         }),
       }),
@@ -527,7 +528,7 @@ describe("ExpenseEntryModal scan-to-save", () => {
     );
   });
 
-  it("keeps the LAK default when the scanner returns a null currency", async () => {
+  it("keeps the trip-default currency when the scanner returns a null currency", async () => {
     const user = userEvent.setup();
     mocks.scanFn.mockResolvedValueOnce({
       amount: 300,
@@ -552,8 +553,8 @@ describe("ExpenseEntryModal scan-to-save", () => {
         data: expect.objectContaining({
           description: "Night Market",
           amountPaid: 300,
-          currency: "LAK",
-          exchangeRate: 1,
+          currency: "THB",
+          exchangeRate: 600,
         }),
       }),
     );

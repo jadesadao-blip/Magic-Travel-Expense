@@ -127,3 +127,4 @@
 - [Web authed API calls must use customFetch](web-authed-fetch-customfetch.md) — raw fetch("/api/…") lacks the Clerk bearer header → intermittent 401 banners; fetch-faking tests must return real Response objects.
 - [Mobile jest TZ pinning](mobile-jest-tz-globalsetup.md) — date suites need UTC-negative TZ; pinned via jest globalSetup so bare `npx jest` matches `pnpm test`; do not remove.
 - [Radix Select programmatic value](radix-select-programmatic-value.md) — trigger keeps placeholder when value is set while the item list swaps; key-remount the Select; SelectValue children crash with removeChild.
+- [Expense default currency](expense-default-currency.md) — new-expense currency = single disbursed reserve currency > baseCurrency > LAK; web+mobile implement independently, keep in lockstep.

@@ -146,6 +146,24 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     [trip.exchangeRates, exchangeLogs],
   );
 
+  // Default the currency picker to the currency the reserve (ເງິນແຮ) was
+  // disbursed in when it is unambiguous, otherwise the trip base currency.
+  const defaultCurrency = useMemo(() => {
+    const reserveCurrencies = new Set(
+      (trip.categories ?? [])
+        .filter((c) => isAdvanceCash(c.categoryName))
+        .map((c) => c.currency ?? "LAK"),
+    );
+    if (reserveCurrencies.size === 1) {
+      const c = [...reserveCurrencies][0];
+      if (c && currencyOptions.includes(c)) return c;
+    }
+    if (trip.baseCurrency && currencyOptions.includes(trip.baseCurrency)) {
+      return trip.baseCurrency;
+    }
+    return "LAK";
+  }, [trip.categories, trip.baseCurrency, currencyOptions]);
+
   const displayCategories = useMemo(() => {
     if (!trip.categories) return [];
     const seen = new Set<string>();
@@ -263,8 +281,14 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
   });
 
   useEffect(() => {
-    if (open) setCategoryId(defaultCategoryId);
-  }, [open, defaultCategoryId]);
+    if (open) {
+      setCategoryId(defaultCategoryId);
+      setCurrency(defaultCurrency);
+      const rate = currencyRates.get(defaultCurrency);
+      setExchangeRate(rate && rate > 0 ? String(rate) : "1");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, defaultCategoryId, defaultCurrency]);
 
   function resetForm() {
     setMode("scan");
@@ -274,8 +298,9 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     setSubCatOpen(false);
     setDescription("");
     setAmountPaid("");
-    setCurrency("LAK");
-    setExchangeRate("1");
+    setCurrency(defaultCurrency);
+    const rate = currencyRates.get(defaultCurrency);
+    setExchangeRate(rate && rate > 0 ? String(rate) : "1");
     setExpenseDate(toDateInput(new Date()));
     setRemark("");
     setAttachments((prev) => {
