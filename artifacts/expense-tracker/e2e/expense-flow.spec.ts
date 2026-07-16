@@ -37,7 +37,7 @@ test.describe("Expense flow", () => {
   });
 
   test("FAB from dashboard opens trip picker when multiple trips exist", async ({ page }) => {
-    const { tripId: tripId1, tripName: tripName1 } = await createTrip(page, {
+    const { tripId: tripId1 } = await createTrip(page, {
       prefix: "E2E Picker A",
       navigate: false,
     });
@@ -50,14 +50,9 @@ test.describe("Expense flow", () => {
       await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
       await page.waitForURL("**/dashboard", { timeout: 45_000 });
 
-      // The FAB reads the shared trips query; clicking before it resolves
-      // takes the "loading" toast path and never opens the picker. Wait for
-      // the dashboard trip list (same query) to show one of the seeded trips
-      // so the cache is guaranteed to be populated before clicking.
-      await expect(
-        page.getByRole("link", { name: new RegExp(tripName1) }),
-      ).toBeVisible({ timeout: 45_000 });
-
+      // The FAB opens the picker immediately, even while the trips query is
+      // still loading (it shows a spinner until the list resolves), so no
+      // wait-for-data workaround is needed before clicking.
       await page.getByTestId("fab-add-expense-global").click();
 
       const pickerDialog = page.getByRole("dialog");

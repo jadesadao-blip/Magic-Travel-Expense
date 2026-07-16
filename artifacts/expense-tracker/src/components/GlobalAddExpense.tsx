@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import {
   useListTrips,
@@ -39,6 +39,7 @@ export default function GlobalAddExpense() {
   const { data: tripsPage } = useListTrips(undefined, {
     query: { queryKey: getListTripsQueryKey() },
   });
+  const tripsLoading = tripsPage === undefined;
   const isSuperAdmin = currentUser?.role === "SUPER_ADMIN";
   // SUPER_ADMIN can add expenses to any trip; owners and EDITORs to their own/shared trips
   const ownTrips = isSuperAdmin
@@ -54,6 +55,19 @@ export default function GlobalAddExpense() {
       queryKey: getGetTripQueryKey(selectedTripId ?? 0),
     },
   });
+
+  // If the picker was opened while trips were still loading, apply the
+  // no-trips / single-trip shortcuts once the trips query resolves.
+  useEffect(() => {
+    if (!pickerOpen || tripsLoading) return;
+    if (!ownTrips || ownTrips.length === 0) {
+      setPickerOpen(false);
+      setNoTripsDialogOpen(true);
+    } else if (ownTrips.length === 1) {
+      openForTrip(ownTrips[0].id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pickerOpen, tripsLoading, ownTrips?.length]);
 
   // Hide while creating a trip, on onboarding, and on settings/profile pages.
   if (/^\/trips\/new$/.test(location)) return null;
@@ -83,11 +97,10 @@ export default function GlobalAddExpense() {
       openForTrip(tripId);
       return;
     }
-    if (tripsPage === undefined) {
-      toast({
-        title: t.modalMisc.loadingEllipsis,
-        description: t.modalMisc.loadingTripsDesc,
-      });
+    if (tripsLoading) {
+      // Open the picker immediately in a loading state; the effect below
+      // applies the no-trips / single-trip shortcuts once trips resolve.
+      setPickerOpen(true);
       return;
     }
     if (!ownTrips || ownTrips.length === 0) {
@@ -156,6 +169,15 @@ export default function GlobalAddExpense() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2 max-h-[60dvh] overflow-y-auto">
+            {tripsLoading && (
+              <div
+                data-testid="picker-trips-loading"
+                className="flex items-center justify-center gap-2 py-6 text-muted-foreground text-sm"
+              >
+                <Loader2 className="w-5 h-5 animate-spin" />{" "}
+                {t.modalMisc.loadingEllipsis}
+              </div>
+            )}
             {ownTrips?.map((tr: Trip) => (
               <button
                 key={tr.id}
