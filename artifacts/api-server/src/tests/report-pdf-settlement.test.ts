@@ -149,7 +149,10 @@ vi.mock("../lib/tripData", () => ({
 // Mock: ../lib/reportModel
 // ---------------------------------------------------------------------------
 
-vi.mock("../lib/reportModel", () => ({
+vi.mock("../lib/reportModel", async (importOriginal) => ({
+  // Real buildCurrencySummary etc. — shared helpers stay un-mocked so the PDF
+  // exercises the same currency-summary source of truth as the Excel export.
+  ...(await importOriginal<typeof import("../lib/reportModel")>()),
   buildTripReportModel: async () => ({
     trip: {
       id: 1,

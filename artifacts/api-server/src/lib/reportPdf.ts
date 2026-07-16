@@ -10,7 +10,7 @@ import {
   tripSettlementsTable,
 } from "@workspace/db";
 import { eq, asc, and, gte, lte, inArray } from "drizzle-orm";
-import { buildTripReportModel, buildPlanTable, currencySlot } from "./reportModel";
+import { buildTripReportModel, buildPlanTable, buildCurrencySummary, currencySlot } from "./reportModel";
 import { groupExpensesByDay } from "./expenseGrouping";
 import { fetchTripReceiptImages } from "./receiptImages";
 import { lakInWords } from "./laoNumber";
@@ -247,11 +247,6 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   // ── Section 1: Trip Summary ───────────────────────────────────────────────
   sectionHeader(ctx, "1. ສະຫຼຸບການເດີນທາງ");
 
-  // Same figures the Excel report shows (shared report model) — the PDF must
-  // never recompute totals from its own queries or the two exports diverge.
-  const totalBudget = model.totals.budgetLak;
-  const totalSpent = model.totals.actualLak;
-
   // Plan table is built early because Section 1 reuses its per-currency grand
   // totals (single source of truth shared with the Excel plan sheet).
   const planTable = buildPlanTable(model);
@@ -280,38 +275,32 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   // actually disbursed in (from the shared plan-table totals). Non-LAK blocks
   // carry a kip-equivalent line; kip-only trips keep the plain LAK layout.
   {
-    const t = planTable.totals;
-    const fcyLbl = fcy && fcy !== "LAK" && fcy !== "USD" ? fcy : "";
-    const currencyBlocks: { cur: string; b: number; a: number; r: number }[] = [];
-    if (t[0] !== 0 || t[3] !== 0 || t[6] !== 0)
-      currencyBlocks.push({ cur: "LAK", b: t[0], a: t[3], r: t[6] });
-    if (fcyLbl && (t[1] !== 0 || t[4] !== 0 || t[7] !== 0))
-      currencyBlocks.push({ cur: fcyLbl, b: t[1], a: t[4], r: t[7] });
-    if (t[2] !== 0 || t[5] !== 0 || t[8] !== 0)
-      currencyBlocks.push({ cur: "USD", b: t[2], a: t[5], r: t[8] });
-
-    const nonLak = currencyBlocks.filter((c) => c.cur !== "LAK");
-    if (nonLak.length === 0) {
+    // Which currencies to show + kip equivalents come from the shared
+    // buildCurrencySummary helper (single source of truth with the Excel
+    // plan sheet's summary block).
+    const summary = buildCurrencySummary(model, planTable);
+    if (summary.kipOnly) {
       // Kip-only trip: plain LAK summary, no redundant equivalence lines.
+      const [c] = summary.blocks;
       ensureSpace(ctx, 14);
-      labelValue(ctx, "ງົບປະມານລວມ (ກີບ)", fmt(totalBudget), 0);
-      labelValue(ctx, "ໃຊ້ຈ່າຍລວມ (ກີບ)", fmt(totalSpent), 1);
+      labelValue(ctx, "ງົບປະມານລວມ (ກີບ)", fmt(c.budget), 0);
+      labelValue(ctx, "ໃຊ້ຈ່າຍລວມ (ກີບ)", fmt(c.spent), 1);
       ctx.y -= 14;
       ensureSpace(ctx, 14);
-      labelValue(ctx, "ຍັງເຫຼືອ (ກີບ)", fmt(totalBudget - totalSpent), 0);
+      labelValue(ctx, "ຍັງເຫຼືອ (ກີບ)", fmt(c.remaining), 0);
       ctx.y -= 14;
     } else {
-      for (const c of currencyBlocks) {
+      for (const c of summary.blocks) {
         ensureSpace(ctx, 14);
-        labelValue(ctx, `ງົບປະມານລວມ (${c.cur})`, fmtAmt2(c.b, c.cur), 0);
-        labelValue(ctx, `ໃຊ້ຈ່າຍລວມ (${c.cur})`, fmtAmt2(c.a, c.cur), 1);
+        labelValue(ctx, `ງົບປະມານລວມ (${c.cur})`, fmtAmt2(c.budget, c.cur), 0);
+        labelValue(ctx, `ໃຊ້ຈ່າຍລວມ (${c.cur})`, fmtAmt2(c.spent, c.cur), 1);
         ctx.y -= 14;
         ensureSpace(ctx, 14);
-        labelValue(ctx, `ຍັງເຫຼືອ (${c.cur})`, fmtAmt2(c.r, c.cur), 0);
+        labelValue(ctx, `ຍັງເຫຼືອ (${c.cur})`, fmtAmt2(c.remaining, c.cur), 0);
         ctx.y -= 14;
-        if (c.cur !== "LAK") {
+        if (c.kipEquivalent) {
           // Kip equivalent using the trip's configured rate for this currency.
-          const eq = `ງົບປະມານ ${fmt(model.convert.toLak(c.b, c.cur))} ກີບ  |  ໃຊ້ຈ່າຍ ${fmt(model.convert.toLak(c.a, c.cur))} ກີບ  |  ຍັງເຫຼືອ ${fmt(model.convert.toLak(c.r, c.cur))} ກີບ`;
+          const eq = `ງົບປະມານ ${fmt(c.kipEquivalent.budget)} ກີບ  |  ໃຊ້ຈ່າຍ ${fmt(c.kipEquivalent.spent)} ກີບ  |  ຍັງເຫຼືອ ${fmt(c.kipEquivalent.remaining)} ກີບ`;
           ensureSpace(ctx, 13);
           drawText(ctx, `ທຽບເທົ່າກີບ (${c.cur}):`, MARGIN + 12, { font: ctx.bold, size: 8, color: rgb(0.3, 0.3, 0.3) });
           drawText(ctx, eq, MARGIN + 100, { size: 8, color: rgb(0.3, 0.3, 0.3) });

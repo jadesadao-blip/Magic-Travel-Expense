@@ -139,7 +139,12 @@ vi.mock("../lib/tripData", () => ({
 // model.convert.toLak, both driven by hoisted state.
 // ---------------------------------------------------------------------------
 
-vi.mock("../lib/reportModel", () => ({
+vi.mock("../lib/reportModel", async (importOriginal) => {
+  // Keep the REAL buildCurrencySummary (the shared currency-block source of
+  // truth) so this test exercises the same helper the Excel export consumes.
+  const actual = await importOriginal<typeof import("../lib/reportModel")>();
+  return {
+  ...actual,
   buildTripReportModel: async () => ({
     trip: {
       id: 1,
@@ -183,7 +188,8 @@ vi.mock("../lib/reportModel", () => ({
       : currency !== "LAK" && currency === fcy
         ? { offset: 1, value: nativeAmount, isLak: false }
         : { offset: 0, value: lakAmount, isLak: true },
-}));
+  };
+});
 
 vi.mock("../lib/receiptImages", () => ({
   fetchTripReceiptImages: async () => ({ images: [], skipped: [] }),

@@ -10,6 +10,7 @@ import { eq, asc, and, isNull, gte, lte, inArray } from "drizzle-orm";
 import {
   buildTripReportModel,
   buildPlanTable,
+  buildCurrencySummary,
   currencySlot,
   type TripReportModel,
 } from "./reportModel";
@@ -321,15 +322,10 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
   // totals). Non-LAK blocks carry a kip-equivalent line via model.convert.toLak;
   // kip-only trips keep the plain LAK layout with no equivalence line.
   {
-    const t9 = planTable.totals;
-    const fcyLbl = fcy && fcy !== "LAK" && fcy !== "USD" ? fcy : "";
-    const currencyBlocks: { cur: string; b: number; a: number; r: number }[] = [];
-    if (t9[0] !== 0 || t9[3] !== 0 || t9[6] !== 0)
-      currencyBlocks.push({ cur: "LAK", b: t9[0], a: t9[3], r: t9[6] });
-    if (fcyLbl && (t9[1] !== 0 || t9[4] !== 0 || t9[7] !== 0))
-      currencyBlocks.push({ cur: fcyLbl, b: t9[1], a: t9[4], r: t9[7] });
-    if (t9[2] !== 0 || t9[5] !== 0 || t9[8] !== 0)
-      currencyBlocks.push({ cur: "USD", b: t9[2], a: t9[5], r: t9[8] });
+    // Which currencies to show + kip equivalents come from the shared
+    // buildCurrencySummary helper (single source of truth with the PDF's
+    // Section 1 summary block).
+    const summary = buildCurrencySummary(model, planTable);
 
     const summaryHeader = ws.addRow(["ສະຫຼຸບການເດີນທາງ"]);
     ws.mergeCells(summaryHeader.number, 1, summaryHeader.number, LAST_COL);
@@ -341,21 +337,20 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
       row.getCell(3).numFmt = isLak ? LAK_FMT : FCY_FMT;
     };
 
-    const nonLak = currencyBlocks.filter((c) => c.cur !== "LAK");
-    if (nonLak.length === 0) {
+    if (summary.kipOnly) {
       // Kip-only trip: plain LAK summary, no redundant equivalence lines.
-      summaryRow("ງົບປະມານລວມ (ກີບ)", model.totals.budgetLak, true);
-      summaryRow("ໃຊ້ຈ່າຍລວມ (ກີບ)", model.totals.actualLak, true);
-      summaryRow("ຍັງເຫຼືອ (ກີບ)", model.totals.budgetLak - model.totals.actualLak, true);
+      const [c] = summary.blocks;
+      summaryRow("ງົບປະມານລວມ (ກີບ)", c.budget, true);
+      summaryRow("ໃຊ້ຈ່າຍລວມ (ກີບ)", c.spent, true);
+      summaryRow("ຍັງເຫຼືອ (ກີບ)", c.remaining, true);
     } else {
-      for (const c of currencyBlocks) {
-        const isLak = c.cur === "LAK";
-        summaryRow(`ງົບປະມານລວມ (${c.cur})`, c.b, isLak);
-        summaryRow(`ໃຊ້ຈ່າຍລວມ (${c.cur})`, c.a, isLak);
-        summaryRow(`ຍັງເຫຼືອ (${c.cur})`, c.r, isLak);
-        if (!isLak) {
+      for (const c of summary.blocks) {
+        summaryRow(`ງົບປະມານລວມ (${c.cur})`, c.budget, c.isLak);
+        summaryRow(`ໃຊ້ຈ່າຍລວມ (${c.cur})`, c.spent, c.isLak);
+        summaryRow(`ຍັງເຫຼືອ (${c.cur})`, c.remaining, c.isLak);
+        if (c.kipEquivalent) {
           // Kip equivalent using the trip's configured rate for this currency.
-          const eq = `ທຽບເທົ່າກີບ (${c.cur}): ງົບປະມານ ${Math.round(model.convert.toLak(c.b, c.cur)).toLocaleString("en-US")} ກີບ  |  ໃຊ້ຈ່າຍ ${Math.round(model.convert.toLak(c.a, c.cur)).toLocaleString("en-US")} ກີບ  |  ຍັງເຫຼືອ ${Math.round(model.convert.toLak(c.r, c.cur)).toLocaleString("en-US")} ກີບ`;
+          const eq = `ທຽບເທົ່າກີບ (${c.cur}): ງົບປະມານ ${Math.round(c.kipEquivalent.budget).toLocaleString("en-US")} ກີບ  |  ໃຊ້ຈ່າຍ ${Math.round(c.kipEquivalent.spent).toLocaleString("en-US")} ກີບ  |  ຍັງເຫຼືອ ${Math.round(c.kipEquivalent.remaining).toLocaleString("en-US")} ກີບ`;
           const eqRow = ws.addRow(["", eq]);
           ws.mergeCells(eqRow.number, 2, eqRow.number, LAST_COL);
           eqRow.getCell(2).font = { name: LAO_FONT, italic: true, color: { argb: "FF4D4D4D" } };

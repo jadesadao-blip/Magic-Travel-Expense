@@ -276,6 +276,83 @@ export function buildPlanTable(model: TripReportModel): PlanTable {
   return { sections: out, totals };
 }
 
+export interface CurrencySummaryBlock {
+  /** Currency label shown in the summary ("LAK", "USD", or the trip FCY). */
+  cur: string;
+  isLak: boolean;
+  budget: number;
+  spent: number;
+  remaining: number;
+  /**
+   * Kip-equivalent figures (via model.convert.toLak at the trip's configured
+   * rate). null for LAK blocks and for kip-only trips (no equivalence line).
+   */
+  kipEquivalent: { budget: number; spent: number; remaining: number } | null;
+}
+
+export interface CurrencySummary {
+  /**
+   * True when the trip was disbursed only in kip: the summary keeps the plain
+   * LAK layout (labels in "(ກີບ)") with no redundant equivalence lines.
+   */
+  kipOnly: boolean;
+  blocks: CurrencySummaryBlock[];
+}
+
+/**
+ * Builds the per-currency budget/spent/remaining summary blocks — one block
+ * per currency the trip was actually disbursed in, from the shared plan-table
+ * grand totals. This is the single source of truth consumed by BOTH the PDF's
+ * Section 1 and the Excel plan sheet's summary block so the two exports can
+ * never diverge on which currencies to show or their kip equivalents.
+ */
+export function buildCurrencySummary(
+  model: TripReportModel,
+  planTable: PlanTable,
+): CurrencySummary {
+  const t = planTable.totals;
+  const fcy = model.fcy;
+  const fcyLbl = fcy && fcy !== "LAK" && fcy !== "USD" ? fcy : "";
+
+  const raw: { cur: string; b: number; a: number; r: number }[] = [];
+  if (t[0] !== 0 || t[3] !== 0 || t[6] !== 0) raw.push({ cur: "LAK", b: t[0], a: t[3], r: t[6] });
+  if (fcyLbl && (t[1] !== 0 || t[4] !== 0 || t[7] !== 0))
+    raw.push({ cur: fcyLbl, b: t[1], a: t[4], r: t[7] });
+  if (t[2] !== 0 || t[5] !== 0 || t[8] !== 0) raw.push({ cur: "USD", b: t[2], a: t[5], r: t[8] });
+
+  const nonLak = raw.filter((c) => c.cur !== "LAK");
+  if (nonLak.length === 0) {
+    // Kip-only trip: plain LAK summary from the model's grand totals.
+    const budget = model.totals.budgetLak;
+    const spent = model.totals.actualLak;
+    return {
+      kipOnly: true,
+      blocks: [
+        { cur: "LAK", isLak: true, budget, spent, remaining: budget - spent, kipEquivalent: null },
+      ],
+    };
+  }
+
+  return {
+    kipOnly: false,
+    blocks: raw.map((c) => ({
+      cur: c.cur,
+      isLak: c.cur === "LAK",
+      budget: c.b,
+      spent: c.a,
+      remaining: c.r,
+      kipEquivalent:
+        c.cur === "LAK"
+          ? null
+          : {
+              budget: model.convert.toLak(c.b, c.cur),
+              spent: model.convert.toLak(c.a, c.cur),
+              remaining: model.convert.toLak(c.r, c.cur),
+            },
+    })),
+  };
+}
+
 const SECTION_META: Record<number, { roman: string; title: string }> = {
   1: { roman: "I", title: "ຄ່າປີ້ຍົນໄປ-ກັບ" },
   2: { roman: "II", title: "ອັດຕາກິນຂອງພະນັກງານ" },
