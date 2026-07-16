@@ -944,6 +944,101 @@ describe("TripNew edit mode — saved overseas room amounts restored by occupant
       expect(amounts).toEqual(["159", "167", "446"]);
     });
   });
+
+  it("restores each room's amount when two rooms contain identically-named travellers with distinct room-mates", async () => {
+    // Two different employees are BOTH named "Twin" (ids 6 & 7). Each shares a
+    // room with a distinctly-named colleague, so the two saved room labels
+    // ("Somchai, Twin" vs "NoRate, Twin") remain unique and matching is
+    // unambiguous even though a bare name lookup for "Twin" would be.
+    sessionStorage.setItem(
+      "trip_prefill",
+      JSON.stringify({
+        source: "edit",
+        editTripId: 78,
+        tripName: "Duplicate-name edit",
+        destination: OVERSEAS_DEST,
+        startDate: "2026-06-10",
+        endDate: "2026-06-12",
+        categories: [
+          { categoryName: "ຄ່າທີ່ພັກ", subItem: "Somchai, Twin", allocatedAmount: 167, currency: "USD" },
+          { categoryName: "ຄ່າທີ່ພັກ", subItem: "NoRate, Twin", allocatedAmount: 210, currency: "USD" },
+        ],
+        // Room auto-assignment pairs males in roster order:
+        //   [Somchai, Twin#6] and [NoRate, Twin#7].
+        participants: [
+          { userId: 1, userName: "Somchai", role: "EMPLOYEE", accommodationRate: 200_000, levelNumber: 3 },
+          { userId: 6, userName: "Twin", role: "EMPLOYEE", accommodationRate: 200_000, levelNumber: 3 },
+          { userId: 4, userName: "NoRate", role: "EMPLOYEE", accommodationRate: 0, levelNumber: 3 },
+          { userId: 7, userName: "Twin", role: "EMPLOYEE", accommodationRate: 200_000, levelNumber: 3 },
+        ],
+      }),
+    );
+    renderForm();
+
+    await waitFor(() => expect(roomRows()).toHaveLength(2));
+
+    // Each saved amount lands on ITS room — never flattened to 2 × 188.50.
+    await waitFor(() => {
+      const amounts = screen
+        .getAllByTestId(/^room-amount-\d+$/)
+        .map((i) => (i as HTMLInputElement).value);
+      expect(amounts).toEqual(["167", "210"]);
+    });
+  });
+
+  it("restores amounts positionally when two rooms carry BYTE-IDENTICAL occupant labels (documented limitation)", async () => {
+    // Worst case: the room labels themselves collide. The two employee Twins
+    // (both MALE, L3) are auto-paired into one shared room labelled
+    // "Twin, Twin", and two external guests who are ALSO both named "Twin"
+    // form a second room with the exact same label.
+    //
+    // CURRENT BEHAVIOR (documented limitation): name-key matching cannot tell
+    // the two rooms apart, so it falls back to POSITIONAL matching — the first
+    // auto-assigned room takes the first unmatched saved row with that label,
+    // the second takes the next. Because `autoAssignRooms` orders rooms
+    // deterministically (employee gender buckets before the unspecified/
+    // external bucket) and the saved rows were produced by the same algorithm,
+    // this restores every amount to its original room when the roster is
+    // unchanged. If the roster order changed between save and edit, amounts
+    // could swap BETWEEN the identically-labelled rooms — but the labels are
+    // indistinguishable to the user anyway, no amount is ever lost, and
+    // nothing is redistributed/flattened.
+    sessionStorage.setItem(
+      "trip_prefill",
+      JSON.stringify({
+        source: "edit",
+        editTripId: 79,
+        tripName: "Identical-label edit",
+        destination: OVERSEAS_DEST,
+        startDate: "2026-06-10",
+        endDate: "2026-06-12",
+        categories: [
+          { categoryName: "ຄ່າທີ່ພັກ", subItem: "Twin, Twin", allocatedAmount: 150, currency: "USD" },
+          { categoryName: "ຄ່າທີ່ພັກ", subItem: "Twin, Twin", allocatedAmount: 250, currency: "USD" },
+        ],
+        participants: [
+          // Employee Twins (MALE bucket → first "Twin, Twin" room).
+          { userId: 6, userName: "Twin", role: "EMPLOYEE", accommodationRate: 200_000, levelNumber: 3 },
+          { userId: 7, userName: "Twin", role: "EMPLOYEE", accommodationRate: 200_000, levelNumber: 3 },
+          // External guests, also named "Twin" (unspecified bucket → second room).
+          { userId: null, userName: "Twin", role: "EMPLOYEE", accommodationRate: 0, levelNumber: null, isExternalGuest: true },
+          { userId: null, userName: "Twin", role: "EMPLOYEE", accommodationRate: 0, levelNumber: null, isExternalGuest: true },
+        ],
+      }),
+    );
+    renderForm();
+
+    await waitFor(() => expect(roomRows()).toHaveLength(2));
+
+    // Both saved amounts survive, matched in room order — NOT flattened to
+    // 2 × 200 and NOT collapsed onto a single room.
+    await waitFor(() => {
+      const amounts = screen
+        .getAllByTestId(/^room-amount-\d+$/)
+        .map((i) => (i as HTMLInputElement).value);
+      expect(amounts).toEqual(["150", "250"]);
+    });
+  });
 });
 
 describe("TripNew default category seeding", () => {
