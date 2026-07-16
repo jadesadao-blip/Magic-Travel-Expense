@@ -296,6 +296,61 @@ describeMetroOnly("External plan cash in every currency — mobile", () => {
     expect(patch!.body).not.toHaveProperty("totalCash");
   });
 
+  test("edit: adding a NEW currency rate in the dialog opens a fresh cash row whose amount is saved in cashAmounts", async ({
+    page,
+  }) => {
+    const mocks = await installExternalMocks(page, {
+      baseCurrency: "THB",
+      exchangeRates: [{ currency: "THB", rate: 620 }],
+      totalCash: 1_240_000,
+      cashAmounts: [{ currency: "THB", amount: 2000 }],
+    });
+    await openDetailAndEditPlan(page);
+
+    // Only the stored THB row exists — no USD row before the rate is added.
+    await expect(
+      page.getByTestId("external-edit-plan-total-cash"),
+    ).toHaveValue("2,000");
+    await expect(
+      page.getByTestId("external-edit-plan-total-cash-USD"),
+    ).toHaveCount(0);
+
+    // Add a NEW USD rate via the inline rate editor.
+    await page.getByTestId("external-new-rate-currency").fill("USD");
+    await page.getByTestId("external-new-rate-value").fill("22000");
+    await page.getByTestId("external-add-rate").click();
+    // The rate lands in the draft-rates list…
+    await expect(page.getByTestId("external-rate-input-USD")).toHaveValue(
+      "22000",
+    );
+    // …and a fresh USD cash row appears immediately (reactive derivation).
+    const usdRow = page.getByTestId("external-edit-plan-total-cash-USD");
+    await expect(usdRow).toBeVisible();
+    await expect(usdRow).toHaveValue("");
+
+    // Type cash for the new currency and save.
+    await usdRow.fill("300");
+    await page.getByTestId("external-edit-plan-save").click();
+
+    await expect
+      .poll(() => mocks.captured.length, { timeout: 10_000 })
+      .toBeGreaterThan(0);
+    const patch = mocks.captured.find((r) => r.method === "PATCH");
+    expect(patch).toBeTruthy();
+    // The typed USD cash must NOT be silently lost — both the existing THB
+    // entry and the new USD entry ride in the breakdown.
+    expect(patch!.body.cashAmounts).toEqual([
+      { currency: "THB", amount: 2000 },
+      { currency: "USD", amount: 300 },
+    ]);
+    // The new rate itself is persisted alongside.
+    expect(patch!.body.exchangeRates).toEqual([
+      { currency: "THB", rate: 620 },
+      { currency: "USD", rate: 22_000 },
+    ]);
+    expect(patch!.body).not.toHaveProperty("totalCash");
+  });
+
   test("edit legacy foreign plan (only totalCash): stored kip converts through the base rate into the single base-currency row; saving sends cashAmounts", async ({
     page,
   }) => {
