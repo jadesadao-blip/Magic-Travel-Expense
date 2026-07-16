@@ -174,12 +174,29 @@ describe("buildPlanTable — Section II follows the saved per-diem plan", () => 
     expect(contents.some((c) => c.includes("Ms Noy Phimmasone (New)"))).toBe(true);
   });
 
-  it("keeps every traveller when a legacy unnamed per-diem row exists", async () => {
+  it("keeps every traveller when a legacy unnamed per-diem row exists (unnamed-only plan)", async () => {
     state.catRows = [perDiemCat(101, null)];
 
     const contents = await sectionIIContents();
 
     expect(contents).toHaveLength(3);
+  });
+
+  it("named rows win: a stale unnamed row does NOT resurrect a deleted traveller", async () => {
+    // Mixed plan — named rows exist for Khamla and Bounmy; Ms Noy's named row
+    // was deleted but a legacy unnamed row lingers. She must stay omitted.
+    state.catRows = [
+      perDiemCat(100, null),
+      perDiemCat(101, "President Khamla"),
+      perDiemCat(102, "Mr Bounmy"),
+    ];
+
+    const contents = await sectionIIContents();
+
+    expect(contents).toHaveLength(2);
+    expect(contents.some((c) => c.includes("President Khamla"))).toBe(true);
+    expect(contents.some((c) => c.includes("Mr Bounmy"))).toBe(true);
+    expect(contents.some((c) => c.includes("Ms Noy"))).toBe(false);
   });
 
   it("renders an empty Section II when the plan has no per-diem rows at all", async () => {

@@ -687,6 +687,87 @@ describe("TripNew recompute effect — overseas (USD, DB meal rate, female 70% r
   });
 });
 
+describe("TripNew — deleted per-diem rows stay deleted (sticky deletion)", () => {
+  const rowDeleteButtons = (row: HTMLElement) =>
+    within(row).getAllByRole("button", { name: "ລຶບລາຍການ" });
+
+  it("does NOT re-add a deleted traveller's per-diem row on a date-change recompute", { timeout: 90_000 }, async () => {
+    renderForm();
+    await setDates("10/06/2026", "12/06/2026"); // 3 days
+
+    await addEmployee(0, 1, "Somchai"); // L3
+    await addEmployee(1, 3, "Director"); // L8 president
+    await dropGenericBlock(); // keep accommodation + per-diem only
+
+    await waitFor(() => expect(subitemRows()).toHaveLength(2));
+
+    // Delete the president's row (row index 1 — participants render in order).
+    const presidentRow = screen.getByTestId("subitem-row-1");
+    expect(within(presidentRow).getByDisplayValue("900,000.00")).toBeInTheDocument();
+    await userEvent.click(rowDeleteButtons(presidentRow)[0]);
+    await waitFor(() => expect(subitemRows()).toHaveLength(1));
+
+    // Trigger a recompute via a date change — the deleted row must stay gone.
+    const [, endInput] = screen.getAllByPlaceholderText("dd/mm/yyyy");
+    await userEvent.clear(endInput);
+    await userEvent.type(endInput, "14/06/2026"); // 5 days
+
+    // Somchai's row recomputes (still 70% — the president is on the roster),
+    // and the president's row is NOT re-added.
+    await waitFor(() =>
+      expect(screen.getByTestId("subitem-amount-0")).toHaveValue("350,000.00"),
+    );
+    expect(subitemRows()).toHaveLength(1);
+  });
+
+  it("does NOT re-add a deleted row when the block's category is switched away and back", { timeout: 90_000 }, async () => {
+    renderForm();
+    await setDates("10/06/2026", "12/06/2026");
+
+    await addEmployee(0, 1, "Somchai");
+    await addEmployee(1, 3, "Director");
+    await dropGenericBlock(); // [accommodation, per-diem]
+    await waitFor(() => expect(subitemRows()).toHaveLength(2));
+
+    // Delete the president's per-diem row.
+    await userEvent.click(rowDeleteButtons(screen.getByTestId("subitem-row-1"))[0]);
+    await waitFor(() => expect(subitemRows()).toHaveLength(1));
+
+    // Switch the per-diem block (index 1) to a generic category and back.
+    await changeBlockCategory(1, "ຄ່າອື່ນໆ");
+    await waitFor(() =>
+      expect(screen.getByTestId("block-category-1")).toHaveTextContent("ຄ່າອື່ນໆ"),
+    );
+    await changeBlockCategory(1, "ອັດຕາກິນຂອງພະນັກງານ");
+
+    // Regenerated rows must exclude the deleted president.
+    await waitFor(() => expect(subitemRows()).toHaveLength(1));
+    expect(screen.getByTestId("subitem-amount-0")).toHaveValue("210,000.00");
+  });
+
+  it("re-adds a per-diem row for a traveller who is removed from and re-added to the roster", { timeout: 90_000 }, async () => {
+    renderForm();
+    await setDates("10/06/2026", "12/06/2026");
+
+    await addEmployee(0, 1, "Somchai");
+    await addEmployee(1, 3, "Director");
+    await dropGenericBlock();
+    await waitFor(() => expect(subitemRows()).toHaveLength(2));
+
+    // Delete the president's row, then remove him from the roster entirely.
+    await userEvent.click(rowDeleteButtons(screen.getByTestId("subitem-row-1"))[0]);
+    await waitFor(() => expect(subitemRows()).toHaveLength(1));
+    await userEvent.click(screen.getByTestId("participant-remove"));
+    await waitFor(() =>
+      expect(screen.getByTestId("subitem-amount-0")).toHaveValue("300,000.00"),
+    );
+
+    // Re-adding him counts as a NEW participant → his row comes back.
+    await addEmployee(1, 3, "Director");
+    await waitFor(() => expect(subitemRows()).toHaveLength(2));
+  });
+});
+
 describe("TripNew default category seeding", () => {
   it("pre-seeds one block per master category on a fresh create and disables the add button", async () => {
     renderForm();

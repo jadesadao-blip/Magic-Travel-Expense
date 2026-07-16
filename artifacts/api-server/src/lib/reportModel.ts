@@ -232,18 +232,20 @@ export function buildPlanTable(model: TripReportModel): PlanTable {
   // Section II — Per-diem (computed per participant, filtered by the saved
   // plan: a traveller whose per-diem budget row was deleted from the plan is
   // omitted, mirroring perDiemExpenseGenerator. A legacy unnamed per-diem row
-  // keeps everyone; no per-diem rows at all → empty section.)
+  // keeps everyone ONLY when no named rows exist at all — once named rows are
+  // present they are the roster, so a deleted traveller stays deleted even if
+  // a stale unnamed row lingers. No per-diem rows at all → empty section.)
   const rowsII = addSection("II", "ອັດຕາກິນຂອງພະນັກງານ");
   const secIIRows = getSection(2)?.rows ?? [];
   const perDiemPlanNames = new Set(
     secIIRows.map((r) => normalizePerDiemName(r.subItem)).filter(Boolean),
   );
-  const hasUnnamedPerDiemPlanRow = secIIRows.some(
-    (r) => !normalizePerDiemName(r.subItem),
-  );
+  const unnamedPerDiemFallbackActive =
+    perDiemPlanNames.size === 0 &&
+    secIIRows.some((r) => !normalizePerDiemName(r.subItem));
   for (const p of participants) {
     if (
-      !hasUnnamedPerDiemPlanRow &&
+      !unnamedPerDiemFallbackActive &&
       !perDiemPlanNames.has(normalizePerDiemName(p.fullName)) &&
       !perDiemPlanNames.has(normalizePerDiemName(p.snapshotName))
     )

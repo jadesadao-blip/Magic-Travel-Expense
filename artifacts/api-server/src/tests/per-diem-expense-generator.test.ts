@@ -402,10 +402,29 @@ describe("generatePerDiemExpenses() — budget category lookup", () => {
     expect(state.insertedValues).toBeNull();
   });
 
-  it("falls back to the first per-diem row when an unnamed (legacy) row exists", async () => {
+  it("falls back to the unnamed (legacy) row ONLY when no named rows exist", async () => {
     state.selectQueue = [
       [makeTripRow()],
-      // A legacy unnamed row covers travellers without their own named row.
+      // Unnamed-only legacy plan: the single unnamed row covers everyone.
+      [{ id: 200, categoryName: "ອັດຕາກິນ", subItem: null }],
+      [makeUserRow()],
+      [makeLevelRow()],
+      [],
+    ];
+
+    const count = await generatePerDiemExpenses(10);
+
+    expect(count).toBe(1);
+    const inserts = state.insertedValues as Array<{ categoryId: number | null }>;
+    expect(inserts[0].categoryId).toBe(200);
+  });
+
+  it("skips a traveller without a named row even when a stale unnamed row exists alongside named rows", async () => {
+    // Mixed plan: named rows are present, so they are the roster — the
+    // participant (ທ. ສົມສັກ) has no named row (deleted), and the lingering
+    // unnamed legacy row must NOT resurrect their per-diem.
+    state.selectQueue = [
+      [makeTripRow()],
       [
         { id: 200, categoryName: "ອັດຕາກິນ", subItem: null },
         { id: 201, categoryName: "ອັດຕາກິນ", subItem: "Another Person" },
@@ -417,9 +436,28 @@ describe("generatePerDiemExpenses() — budget category lookup", () => {
 
     const count = await generatePerDiemExpenses(10);
 
+    expect(count).toBe(0);
+    expect(state.insertedValues).toBeNull();
+  });
+
+  it("still generates for a traveller WITH a named row when a stale unnamed row exists", async () => {
+    state.selectQueue = [
+      [makeTripRow()],
+      [
+        { id: 200, categoryName: "ອັດຕາກິນ", subItem: null },
+        { id: 201, categoryName: "ອັດຕາກິນ", subItem: "ທ. ສົມສັກ" },
+      ],
+      [makeUserRow()],
+      [makeLevelRow()],
+      [],
+    ];
+
+    const count = await generatePerDiemExpenses(10);
+
     expect(count).toBe(1);
     const inserts = state.insertedValues as Array<{ categoryId: number | null }>;
-    expect(inserts[0].categoryId).toBe(200);
+    // Attributed to the traveller's OWN named row, not the unnamed one.
+    expect(inserts[0].categoryId).toBe(201);
   });
 
   // -------------------------------------------------------------------------
