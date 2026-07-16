@@ -20,3 +20,9 @@ grand-total column read 0 — the footer silently disagreed with the visible row
 **How to apply:** if you touch either the row cell math or the footer subtotal math,
 change both together and keep a reconciliation test (body-column sum === grand-row cell)
 covering a zero-allocation category.
+
+**Mobile parity (Jul 2026):** the mobile summary screen mirrors the same rule — its
+`currencySubtotals` uses the raw-kip zero-rate fallback, its overview card shows
+per-currency budget/spent lines (+ ≈ kip) whenever any non-LAK category exists, and
+the subtotal footer renders for single-foreign-currency trips too. Keep web and
+mobile in lockstep when touching either.

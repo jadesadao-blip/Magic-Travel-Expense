@@ -281,8 +281,11 @@ export default function TripSummaryScreen() {
         map.set(cat.currency, entry);
       }
       entry.budgetOrig += cat.allocatedAmount;
-      entry.spentOrig += rate > 0 ? cat.spentAmount / rate : 0;
-      entry.remainingOrig += rate > 0 ? cat.remaining / rate : 0;
+      // Zero-rate fallback mirrors the web summary: when a category has no
+      // allocation (rate unknown) fall back to the raw kip figure so spend
+      // is never silently dropped from the subtotal.
+      entry.spentOrig += rate > 0 ? cat.spentAmount / rate : cat.spentAmount;
+      entry.remainingOrig += rate > 0 ? cat.remaining / rate : cat.remaining;
       entry.budgetLak += cat.allocatedAmountLak;
       entry.spentLak += cat.spentAmount;
       entry.remainingLak += cat.remaining;
@@ -293,7 +296,11 @@ export default function TripSummaryScreen() {
       return a.currency.localeCompare(b.currency);
     });
   })();
-  const multiCurrency = currencySubtotals.length > 1;
+  const hasForeignCurrency = currencySubtotals.some((s) => s.currency !== "LAK");
+  // Show the per-currency footer whenever any foreign currency is involved —
+  // including single-currency USD/THB trips — so the on-screen totals match
+  // the per-currency presentation of the exported PDF report.
+  const multiCurrency = currencySubtotals.length > 1 || hasForeignCurrency;
 
   // For a cleared trip, show the figures locked in at clearing time (the stored
   // settlement record). For any other status, use the live preview.
@@ -372,16 +379,42 @@ export default function TripSummaryScreen() {
         <Text style={s.sectionTitle}>{strings.overviewTitle}</Text>
         <View style={s.row}>
           <Text style={s.rowLabel}>{strings.totalBudget}</Text>
-          <Text style={s.rowValue}>
-            {formatAmount(summary.totalBudget)} {currency}
-          </Text>
+          {hasForeignCurrency ? (
+            <View style={s.rowValueStack} testID="overview-budget-by-currency">
+              {currencySubtotals.map((sub) => (
+                <Text key={sub.currency} style={s.rowValue}>
+                  {sub.currency !== "LAK"
+                    ? fmtOrig(sub.budgetOrig, sub.currency)
+                    : fmtKip(sub.budgetLak)}
+                </Text>
+              ))}
+              <Text style={s.rowValueSub}>≈ {fmtKip(summary.totalBudget)}</Text>
+            </View>
+          ) : (
+            <Text style={s.rowValue}>
+              {formatAmount(summary.totalBudget)} {currency}
+            </Text>
+          )}
         </View>
         <View style={s.divider} />
         <View style={s.row}>
           <Text style={s.rowLabel}>{strings.totalSpent}</Text>
-          <Text style={s.rowValue}>
-            {formatAmount(summary.totalSpent)} {currency}
-          </Text>
+          {hasForeignCurrency ? (
+            <View style={s.rowValueStack} testID="overview-spent-by-currency">
+              {currencySubtotals.map((sub) => (
+                <Text key={sub.currency} style={s.rowValue}>
+                  {sub.currency !== "LAK"
+                    ? fmtOrig(sub.spentOrig, sub.currency)
+                    : fmtKip(sub.spentLak)}
+                </Text>
+              ))}
+              <Text style={s.rowValueSub}>≈ {fmtKip(summary.totalSpent)}</Text>
+            </View>
+          ) : (
+            <Text style={s.rowValue}>
+              {formatAmount(summary.totalSpent)} {currency}
+            </Text>
+          )}
         </View>
         {summary.totalBudget > 0 && (() => {
           const pct = Math.min(summary.totalSpent / summary.totalBudget, 1);
@@ -424,7 +457,9 @@ export default function TripSummaryScreen() {
         <View style={s.row}>
           <Text style={s.rowLabel}>{balanceLabel}</Text>
           <Text style={[s.rowValue, { color: balanceColor }]}>
-            {formatAmount(Math.abs(summary.balance))} {currency}
+            {hasForeignCurrency
+              ? fmtKip(Math.abs(summary.balance))
+              : `${formatAmount(Math.abs(summary.balance))} ${currency}`}
           </Text>
         </View>
         <View style={[s.balanceBadge, { borderColor: balanceColor }]}>
@@ -1207,6 +1242,15 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 14,
       color: colors.foreground,
+    },
+    rowValueStack: {
+      alignItems: "flex-end",
+      gap: 2,
+    },
+    rowValueSub: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
     },
     divider: { height: 1, backgroundColor: colors.border },
     balanceBadge: {
