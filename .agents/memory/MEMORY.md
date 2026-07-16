@@ -122,6 +122,7 @@
 - [DOM-stamp persistence specs need SPA nav](travel-background-spec-broken.md) — stamps die on page.goto full reloads; only the first load may goto, then click real nav links.
 - [e2e seeded departments must be canonical](e2e-seeded-departments-canonical.md) — server 422s free-text departments; pick two DEPARTMENTS values, restore originals in finally.
 - [Shared e2e lint engines](shared-e2e-lint-engines.md) — Lao-literal & testid-drift guard engines live in scripts/lint-*-lib.mjs; fix parsers there, never in per-artifact wrappers.
+- [e2e stale-port preflight](e2e-stale-port-preflight.md) — webServer wrappers run ensure-port-free.cjs to kill leftover servers of an interrupted run; can't live in global-setup (runs after webServer starts).
 - [Web e2e server-crash watchdog](e2e-server-crash-watchdog.md) — webServer restart loop + health-probe reporter SIGINT-aborts on true server death; read /tmp/e2e-expense-tracker-results.json for full-run verdicts.
 - [Null-cat expenses → reserve](null-category-expenses-reserve.md) — attribution folds category_id-NULL expenses onto the reserve row; web Per Diem section has no manual generate button (auto-generated).
 - [Web authed API calls must use customFetch](web-authed-fetch-customfetch.md) — raw fetch("/api/…") lacks the Clerk bearer header → intermittent 401 banners; fetch-faking tests must return real Response objects.

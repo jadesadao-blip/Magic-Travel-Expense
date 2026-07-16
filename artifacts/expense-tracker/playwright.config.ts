@@ -140,8 +140,14 @@ export default defineConfig({
       // one crash doesn't turn every remaining spec into an
       // ERR_CONNECTION_REFUSED cascade. Playwright kills the whole process
       // group at teardown, which terminates the loop as well.
+      // Preflight (ensure-port-free.cjs): this command only runs when the
+      // health URL is NOT responding, so any process still holding the port
+      // is a stale leftover from an interrupted run — kill it (and its
+      // restart-loop parent) before booting, or the new server fails to bind
+      // and the whole run aborts with "SERVER DIED MID-RUN" on test #1.
       command:
-        `bash -c 'for attempt in 1 2 3; do ` +
+        `bash -c 'node e2e/ensure-port-free.cjs ${API_PORT} api-server && ` +
+        `for attempt in 1 2 3; do ` +
         `NODE_ENV=development PORT=${API_PORT} pnpm --filter @workspace/api-server run dev; ` +
         `code=$?; echo "[webServer] api-server exited (code $code, attempt $attempt) — restarting in 2s"; sleep 2; ` +
         `done'`,
@@ -157,8 +163,10 @@ export default defineConfig({
       // the API server, so page.request.fetch('/api/...') works without needing
       // the Replit reverse-proxy (baseURL is http://localhost:PORT).
       // Same restart-loop wrapper as the API server entry above.
+      // Same stale-listener preflight as the API server entry above.
       command:
-        `bash -c 'for attempt in 1 2 3; do ` +
+        `bash -c 'node e2e/ensure-port-free.cjs ${WEB_PORT} vite-web && ` +
+        `for attempt in 1 2 3; do ` +
         `PORT=${WEB_PORT} pnpm --filter @workspace/expense-tracker run dev; ` +
         `code=$?; echo "[webServer] vite exited (code $code, attempt $attempt) — restarting in 2s"; sleep 2; ` +
         `done'`,
