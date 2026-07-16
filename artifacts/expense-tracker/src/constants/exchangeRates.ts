@@ -20,4 +20,9 @@ export const DEFAULT_EXCHANGE_RATES: Record<string, number> = {
   USD: DEFAULT_USD_RATE,
   CNY: DEFAULT_CNY_RATE,
   VND: DEFAULT_VND_RATE,
+  THB: 620,
+  EUR: 24000,
+  JPY: 145,
+  KRW: 16,
+  SGD: 16500,
 };

@@ -31,6 +31,7 @@ import { useColors } from "@/hooks/useColors";
 import { useI18n } from "@/i18n";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { PressableScale } from "@/components/PressableScale";
+import { DEFAULT_EXCHANGE_RATES } from "@/constants/exchangeRates";
 
 type Step = "form" | "preview";
 
@@ -78,7 +79,7 @@ function emptyParticipant(): ParticipantDraft {
   };
 }
 
-const DEFAULT_USD_RATE = 22000;
+const DEFAULT_USD_RATE = DEFAULT_EXCHANGE_RATES.USD;
 
 const FALLBACK_RATES: ExchangeRate[] = [{ currency: "USD", rate: DEFAULT_USD_RATE }];
 
@@ -167,9 +168,37 @@ export default function NewTripScreen() {
     );
 
   const handleChangeCurrency = (rowIndex: number, newCurrency: string) => {
-    setExchangeRates((prev) =>
-      prev.map((r, i) => (i === rowIndex ? { ...r, currency: newCurrency } : r)),
+    // Only reseed the rate when the field is empty or still holds an
+    // auto-seeded default value (i.e. the user hasn't typed something custom).
+    const currentRaw = rawRateStrings[rowIndex] ?? "";
+    const isDefaultValue = Object.values(DEFAULT_EXCHANGE_RATES).some(
+      (r) => currentRaw === String(r),
     );
+    const currentRateIsEmpty = !(exchangeRates[rowIndex]?.rate > 0);
+    const isAutoSeeded = currentRateIsEmpty || isDefaultValue;
+    const fallbackRate = DEFAULT_EXCHANGE_RATES[newCurrency];
+    const shouldPrefill = isAutoSeeded && fallbackRate !== undefined && fallbackRate > 0;
+
+    setExchangeRates((prev) =>
+      prev.map((r, i) =>
+        i === rowIndex
+          ? {
+              ...r,
+              currency: newCurrency,
+              // Never carry the previous currency's auto-seeded rate over:
+              // prefill the new currency's default, or clear when unknown.
+              rate: shouldPrefill ? fallbackRate : isAutoSeeded ? 0 : r.rate,
+            }
+          : r,
+      ),
+    );
+    if (isAutoSeeded) {
+      setRawRateStrings((prev) =>
+        prev.map((s, i) =>
+          i === rowIndex ? (shouldPrefill ? String(fallbackRate) : "") : s,
+        ),
+      );
+    }
   };
 
   const handleOpenCurrencyPicker = (index: number) => {

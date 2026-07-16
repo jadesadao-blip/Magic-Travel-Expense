@@ -254,6 +254,7 @@ vi.mock("@workspace/api-client-react", () => ({
     "JPY",
     "KRW",
     "SGD",
+    "MMK",
   ] as const,
   ExchangeRate: undefined,
   TripInputStatus: undefined,
@@ -427,5 +428,91 @@ describe("TripNew — log-source hint accuracy", () => {
     clickRateCurrencyItem("THB", 0);
 
     expect(queryRowHint(0)).not.toBeInTheDocument();
+  });
+});
+
+// ── per-currency default prefill on currency switch ─────────────────────────
+
+function rateInputValue(idx: number): string {
+  return (screen.getByTestId(`input-rate-value-${idx}`) as HTMLInputElement)
+    .value;
+}
+
+describe("TripNew — per-currency default rate on currency switch", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sessionStorage.clear();
+    liveRates.response = [];
+    liveRates.isLoading = false;
+  });
+
+  it("prefills the THB fallback (not the USD rate) when row 0 switches USD → THB", async () => {
+    await renderAndSettle();
+
+    // Row 0 starts as USD with the auto-seeded 22,000.00 default.
+    expect(rateInputValue(0)).toBe("22,000.00");
+
+    clickRateCurrencyItem("THB", 0);
+
+    // Must be THB's own fallback — never the carried-over USD value.
+    expect(rateInputValue(0)).toBe("620.00");
+  });
+
+  it("prefills each supported currency's own fallback when switching through them", async () => {
+    await renderAndSettle();
+
+    clickRateCurrencyItem("JPY", 0);
+    expect(rateInputValue(0)).toBe("145.00");
+
+    clickRateCurrencyItem("KRW", 0);
+    expect(rateInputValue(0)).toBe("16.00");
+
+    clickRateCurrencyItem("EUR", 0);
+    expect(rateInputValue(0)).toBe("24,000.00");
+  });
+
+  it("prefers the live log rate over the static fallback", async () => {
+    liveRates.response = [
+      { currency: "THB", rate: 655, loggedAt: "2026-07-01" },
+    ];
+
+    await renderAndSettle();
+    await act(async () => { await Promise.resolve(); });
+
+    clickRateCurrencyItem("THB", 0);
+
+    expect(rateInputValue(0)).toBe("655.00");
+    expect(queryRowHint(0)).toBeInTheDocument();
+  });
+
+  it("clears the field when switching to a currency with no live rate and no fallback", async () => {
+    await renderAndSettle();
+
+    // MMK exists in the picker mock but has no entry in DEFAULT_EXCHANGE_RATES.
+    clickRateCurrencyItem("MMK", 0);
+
+    expect(rateInputValue(0)).toBe("");
+  });
+
+  it("preserves a hand-typed rate when switching currency", async () => {
+    await renderAndSettle();
+
+    const rateInput = screen.getByTestId("input-rate-value-0");
+    fireEvent.change(rateInput, { target: { value: "25000" } });
+
+    clickRateCurrencyItem("THB", 0);
+
+    expect(rateInputValue(0)).toBe("25000");
+  });
+
+  it("prefills the new currency's fallback when the field was manually cleared", async () => {
+    await renderAndSettle();
+
+    const rateInput = screen.getByTestId("input-rate-value-0");
+    fireEvent.change(rateInput, { target: { value: "" } });
+
+    clickRateCurrencyItem("THB", 0);
+
+    expect(rateInputValue(0)).toBe("620.00");
   });
 });

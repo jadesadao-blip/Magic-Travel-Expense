@@ -39,7 +39,7 @@ jest.mock("@workspace/api-client-react", () => ({
   useListTemplates: () => ({ data: [] }),
   useUpdateCurrentUser: () => ({ mutateAsync: mockUpdateUser }),
   BASE_CURRENCIES: ["LAK", "USD", "CNY", "VND", "THB", "EUR", "JPY", "KRW", "SGD"],
-  EXCHANGE_RATE_CURRENCIES: ["USD", "CNY", "VND", "THB", "EUR", "JPY", "KRW", "SGD"],
+  EXCHANGE_RATE_CURRENCIES: ["USD", "CNY", "VND", "THB", "EUR", "JPY", "KRW", "SGD", "MMK"],
   getGetCurrentUserQueryKey: () => ["current-user"],
   getListTripsQueryKey: () => ["trips"],
 }));
@@ -91,6 +91,7 @@ jest.mock("@expo/vector-icons", () => ({
 // ── imports (after mocks) ─────────────────────────────────────────────────────
 
 import React from "react";
+import { ActionSheetIOS } from "react-native";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import NewTripScreen from "../app/(home)/trip/new";
 
@@ -336,6 +337,95 @@ describe("NewTripScreen — rate input validation (non-numeric rejection)", () =
         }),
       }),
     );
+  });
+});
+
+describe("NewTripScreen — per-currency default rate on currency switch", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockCachedUser = undefined;
+    (globalThis as unknown as Record<string, unknown>).__testPlatform = "ios";
+  });
+
+  afterEach(() => {
+    delete (globalThis as unknown as Record<string, unknown>).__testPlatform;
+  });
+
+  /** Open row `currency`'s picker and choose `target` via the iOS action sheet. */
+  function switchCurrency(tree: ReactTestRenderer, currency: string, target: string) {
+    const spy = jest
+      .spyOn(ActionSheetIOS, "showActionSheetWithOptions")
+      .mockImplementation((opts, callback) => {
+        const idx = (opts.options as string[]).indexOf(target);
+        expect(idx).toBeGreaterThanOrEqual(0);
+        act(() => callback(idx));
+      });
+    // The rate row contains two buttons: the currency badge (first) and the
+    // remove button (which has a testID of its own) — press the badge.
+    const buttons = tree.root
+      .findByProps({ testID: `rate-row-${currency}` })
+      .findAllByProps({ accessibilityRole: "button" })
+      .filter((el) => el.props.testID !== `rate-remove-${currency}`);
+    act(() => (buttons[0].props.onPress as () => void)());
+    spy.mockRestore();
+  }
+
+  it("prefills the THB fallback (not the USD rate) when switching USD → THB", () => {
+    const tree = renderNew();
+    expect(getRateInputValue(tree, "USD")).toBe("22000");
+
+    switchCurrency(tree, "USD", "THB");
+
+    expect(hasRateRow(tree, "THB")).toBe(true);
+    expect(getRateInputValue(tree, "THB")).toBe("620");
+  });
+
+  it("prefills each currency's own fallback when switching through several", () => {
+    const tree = renderNew();
+
+    switchCurrency(tree, "USD", "JPY");
+    expect(getRateInputValue(tree, "JPY")).toBe("145");
+
+    switchCurrency(tree, "JPY", "EUR");
+    expect(getRateInputValue(tree, "EUR")).toBe("24000");
+  });
+
+  it("clears the field when switching to a currency with no known fallback", () => {
+    const tree = renderNew();
+
+    switchCurrency(tree, "USD", "MMK");
+
+    expect(getRateInputValue(tree, "MMK")).toBe("");
+  });
+
+  it("preserves a hand-typed rate when switching currency", () => {
+    const tree = renderNew();
+
+    typeText(tree, "rate-input-USD", "25000");
+    switchCurrency(tree, "USD", "THB");
+
+    expect(getRateInputValue(tree, "THB")).toBe("25000");
+  });
+
+  it("prefills the new currency's fallback when the field was manually cleared", () => {
+    const tree = renderNew();
+
+    typeText(tree, "rate-input-USD", "");
+    switchCurrency(tree, "USD", "THB");
+
+    expect(getRateInputValue(tree, "THB")).toBe("620");
+  });
+
+  it("empty-seeded added row picks up the new currency's fallback on switch", () => {
+    const tree = renderNew();
+
+    press(tree, "add-rate-btn");
+    // add-rate seeds the next currency (CNY) with an empty input.
+    expect(getRateInputValue(tree, "CNY")).toBe("");
+
+    switchCurrency(tree, "CNY", "KRW");
+
+    expect(getRateInputValue(tree, "KRW")).toBe("16");
   });
 });
 

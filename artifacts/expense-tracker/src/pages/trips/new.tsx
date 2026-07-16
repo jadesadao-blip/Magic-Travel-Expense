@@ -58,7 +58,7 @@ import type { CategoryBlock, SubItem, Participant, EmployeeOption, CategoryAttac
 import { parseCurrencyInput, formatCurrencyDisplay, formatCurrencyBlur, emptyBlock, emptySubItem } from "./currencyFormat";
 import { DESTINATION_LIST, getCountryCodePreview, localizeDestination } from "@/constants/destinations";
 import { LAO_PROVINCES } from "@/constants/laoProvinces";
-import { DEFAULT_USD_RATE, DEFAULT_CNY_RATE, DEFAULT_VND_RATE } from "@/constants/exchangeRates";
+import { DEFAULT_USD_RATE, DEFAULT_CNY_RATE, DEFAULT_VND_RATE, DEFAULT_EXCHANGE_RATES } from "@/constants/exchangeRates";
 import { useI18n } from "@/i18n";
 import { getOverseasRates } from "./allowanceMatrix";
 import {
@@ -1424,25 +1424,34 @@ export default function TripNew() {
                     const next = [...exchangeRates];
                     const liveMap = new Map((liveLogRates ?? []).map((r) => [r.currency, r.rate]));
                     const liveRate = liveMap.get(v);
-                    const fallback = FALLBACK_RATES.find((r) => r.currency === v);
-                    // Prefer the live log rate, then the static fallback.
+                    const fallbackRate = DEFAULT_EXCHANGE_RATES[v];
+                    // Prefer the live log rate, then the per-currency static fallback.
                     const candidateRate =
-                      liveRate && liveRate > 0 ? liveRate : fallback?.rate;
-                    // When switching currency, apply the candidate rate if one
-                    // exists — but only if the field is empty or still holds an
+                      liveRate && liveRate > 0 ? liveRate : fallbackRate;
+                    // Only reseed the field if it's empty or still holds an
                     // auto-seeded value (i.e. the user hasn't typed something custom).
                     const currentRaw = rawRateStrings[idx] ?? "";
                     const isDefaultValue =
-                      FALLBACK_RATES.some((r) => currentRaw === formatCurrencyDisplay(r.rate)) ||
+                      Object.values(DEFAULT_EXCHANGE_RATES).some(
+                        (r) => currentRaw === formatCurrencyDisplay(r),
+                      ) ||
                       (liveLogRates ?? []).some((r) => currentRaw === formatCurrencyDisplay(r.rate));
                     const currentRateIsEmpty = !(next[idx].rate > 0);
-                    const shouldPrefill = candidateRate && (currentRateIsEmpty || isDefaultValue);
-                    const newRate = shouldPrefill ? candidateRate : next[idx].rate;
+                    const isAutoSeeded = currentRateIsEmpty || isDefaultValue;
+                    // When auto-seeded, replace with the new currency's candidate
+                    // rate — or clear the field entirely when no rate is known.
+                    // Never carry the previous currency's auto-seeded rate over.
+                    const shouldPrefill = isAutoSeeded && candidateRate !== undefined && candidateRate > 0;
+                    const newRate = shouldPrefill
+                      ? candidateRate
+                      : isAutoSeeded
+                        ? 0
+                        : next[idx].rate;
                     next[idx] = { ...next[idx], currency: v, rate: newRate };
                     setExchangeRates(next);
-                    if (shouldPrefill) {
+                    if (isAutoSeeded) {
                       const nextRaw = [...rawRateStrings];
-                      nextRaw[idx] = formatCurrencyDisplay(candidateRate);
+                      nextRaw[idx] = shouldPrefill ? formatCurrencyDisplay(candidateRate) : "";
                       setRawRateStrings(nextRaw);
                     }
                     // Update log-source indicator: only show badge when the live
