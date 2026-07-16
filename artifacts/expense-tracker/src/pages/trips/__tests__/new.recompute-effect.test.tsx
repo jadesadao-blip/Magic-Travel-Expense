@@ -76,6 +76,10 @@ const EMPLOYEES = [
   { id: 4, fullName: "NoRate", employeeCode: "E4", role: "EMPLOYEE", perDiemRate: 0, accommodationRate: 0, levelNumber: 3, gender: "MALE" },
   // L3 FEMALE → overseas, gets the 70% reduction when a president travels.
   { id: 5, fullName: "Noy", employeeCode: "E5", role: "EMPLOYEE", perDiemRate: 100_000, accommodationRate: 200_000, levelNumber: 3, gender: "FEMALE" },
+  // Two travellers with the IDENTICAL display name but different rates —
+  // exercises the participant-id-keyed sticky-deletion markers.
+  { id: 6, fullName: "Twin", employeeCode: "E6", role: "EMPLOYEE", perDiemRate: 100_000, accommodationRate: 200_000, levelNumber: 3, gender: "MALE" },
+  { id: 7, fullName: "Twin", employeeCode: "E7", role: "EMPLOYEE", perDiemRate: 200_000, accommodationRate: 200_000, levelNumber: 3, gender: "MALE" },
 ];
 
 const LEVELS = [
@@ -141,6 +145,23 @@ async function addEmployee(idx: number, employeeId: number, name: string) {
   const select = await screen.findByTestId(`participant-select-${idx}`);
   await waitFor(() =>
     expect(within(select).getByRole("option", { name: new RegExp(name) })).toBeInTheDocument(),
+  );
+  await userEvent.selectOptions(select, String(employeeId));
+}
+
+/**
+ * Add a participant row and pick the employee purely by id — needed for the
+ * same-name fixtures, where a name-based option lookup would be ambiguous.
+ */
+async function addEmployeeById(idx: number, employeeId: number) {
+  await userEvent.click(screen.getByTestId("participant-add"));
+  const select = await screen.findByTestId(`participant-select-${idx}`);
+  await waitFor(() =>
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .some((o) => (o as HTMLOptionElement).value === String(employeeId)),
+    ).toBe(true),
   );
   await userEvent.selectOptions(select, String(employeeId));
 }
@@ -765,6 +786,38 @@ describe("TripNew — deleted per-diem rows stay deleted (sticky deletion)", () 
     // Re-adding him counts as a NEW participant → his row comes back.
     await addEmployee(1, 3, "Director");
     await waitFor(() => expect(subitemRows()).toHaveLength(2));
+  });
+
+  it("deleting one of two SAME-NAMED travellers' rows does not suppress the other's", { timeout: 90_000 }, async () => {
+    renderForm();
+    await setDates("10/06/2026", "12/06/2026"); // 3 days
+
+    // Two travellers with the identical display name "Twin":
+    //  • Twin A (id 6): 100,000/day → 300,000
+    //  • Twin B (id 7): 200,000/day → 600,000
+    await addEmployeeById(0, 6);
+    await addEmployeeById(1, 7);
+    await dropGenericBlock(); // keep accommodation + per-diem only
+    await waitFor(() => expect(subitemRows()).toHaveLength(2));
+
+    // Delete Twin B's row (rows render in participant order).
+    const twinBRow = screen.getByTestId("subitem-row-1");
+    expect(within(twinBRow).getByDisplayValue("600,000.00")).toBeInTheDocument();
+    await userEvent.click(rowDeleteButtons(twinBRow)[0]);
+    await waitFor(() => expect(subitemRows()).toHaveLength(1));
+
+    // Trigger a recompute via a date change (10/06 → 14/06 = 5 days):
+    //  • Twin A's row must SURVIVE and recompute (5 × 100,000 = 500,000) —
+    //    the deletion marker keyed on Twin B's id must not suppress it.
+    //  • Twin B's row must STAY deleted.
+    const [, endInput] = screen.getAllByPlaceholderText("dd/mm/yyyy");
+    await userEvent.clear(endInput);
+    await userEvent.type(endInput, "14/06/2026");
+
+    await waitFor(() =>
+      expect(screen.getByTestId("subitem-amount-0")).toHaveValue("500,000.00"),
+    );
+    expect(subitemRows()).toHaveLength(1);
   });
 });
 

@@ -793,19 +793,35 @@ export default function TripNew() {
   // "traveller was just added / renamed" (generate their row).
   const prevParticipantNamesRef = useRef<Map<string, string> | null>(null);
 
-  // Names of auto-populated rows the user explicitly DELETED during this form
-  // session, per person-auto category (per-diem / flight / visa). Any later
-  // recompute — date change, currency/rate change, destination switch,
-  // overseas-allowance load, or a category switch away and back — must never
-  // silently re-add a deleted traveller's row. Deleting a row is final for the
-  // session; only re-adding the participant (after removing them) or manually
-  // re-creating the row brings it back.
-  const deletedAutoNamesRef = useRef<Map<string, Set<string>>>(new Map());
+  // Auto-populated rows the user explicitly DELETED during this form session,
+  // per person-auto category (per-diem / flight / visa). Any later recompute —
+  // date change, currency/rate change, destination switch, overseas-allowance
+  // load, or a category switch away and back — must never silently re-add a
+  // deleted traveller's row. Deleting a row is final for the session; only
+  // re-adding the participant (after removing them) or manually re-creating
+  // the row brings it back.
+  //
+  // Markers are keyed by PARTICIPANT ID (auto rows carry the stable
+  // `${participantId}-auto` id), so two travellers who share the same display
+  // name never suppress each other's rows. The display name is used only as a
+  // fallback for legacy rows loaded in edit mode, which carry fresh UUIDs.
+  const deletedAutoKeysRef = useRef<Map<string, Set<string>>>(new Map());
 
   const stripAutoRowSuffix = (d: string) => d.replace(/\s*·\s*70%\s*$/u, "").trim();
 
-  function isUserDeletedAutoRow(categoryName: string, description: string): boolean {
-    return deletedAutoNamesRef.current.get(categoryName)?.has(stripAutoRowSuffix(description)) ?? false;
+  /** Participant id for a stable auto-row id (`${pid}-auto`), else null. */
+  const pidFromRowId = (id: string): string | null =>
+    id.endsWith("-auto") ? id.slice(0, -"-auto".length) : null;
+
+  function isUserDeletedAutoRow(
+    categoryName: string,
+    row: { id: string; description: string },
+  ): boolean {
+    const set = deletedAutoKeysRef.current.get(categoryName);
+    if (!set) return false;
+    const pid = pidFromRowId(row.id);
+    if (pid && set.has(pid)) return true;
+    return set.has(stripAutoRowSuffix(row.description));
   }
 
   useEffect(() => {
@@ -820,10 +836,17 @@ export default function TripNew() {
     // if they are re-added later they count as a genuinely new participant and
     // get a fresh auto row (per the task rule "new participants still get rows").
     if (prevNames) {
+      const currentIds = new Set(participants.map((p) => p.id));
       const currentNames = new Set(participants.map((p) => p.userName || "—"));
-      for (const [, name] of prevNames) {
-        if (!currentNames.has(name)) {
-          for (const set of deletedAutoNamesRef.current.values()) set.delete(name);
+      for (const [pid, name] of prevNames) {
+        if (!currentIds.has(pid)) {
+          for (const set of deletedAutoKeysRef.current.values()) {
+            set.delete(pid);
+            // Only drop the legacy name-keyed marker when NO remaining
+            // participant still carries that name — otherwise removing one of
+            // two same-named travellers would revive the other's deleted row.
+            if (!currentNames.has(name)) set.delete(name);
+          }
         }
       }
     }
@@ -920,7 +943,7 @@ export default function TripNew() {
           const name = stripAutoSuffix(s.description);
           // A row the user explicitly deleted this session stays deleted, no
           // matter which recompute path tries to bring it back.
-          if (isUserDeletedAutoRow(block.categoryName, s.description)) return false;
+          if (isUserDeletedAutoRow(block.categoryName, s)) return false;
           if (existingNames.has(name)) return true;
           const p = participants.find((pt) => (pt.userName || "—") === name);
           if (!p) return true;
@@ -1041,19 +1064,40 @@ export default function TripNew() {
         // recompute silently re-adds them; a manually re-added name is
         // un-marked again.
         if (old && isPersonAutoCategory(old.categoryName)) {
-          const oldNames = new Set(old.subItems.map((s) => stripAutoRowSuffix(s.description)));
-          const newNames = new Set(updated.subItems.map((s) => stripAutoRowSuffix(s.description)));
-          let set = deletedAutoNamesRef.current.get(old.categoryName);
-          for (const name of oldNames) {
-            if (name && !newNames.has(name)) {
-              if (!set) {
-                set = new Set();
-                deletedAutoNamesRef.current.set(old.categoryName, set);
+          // Diff by ROW ID so two same-named travellers never suppress each
+          // other: a removed auto row is marked by its participant id; only
+          // legacy rows (fresh UUIDs from edit mode) fall back to the name.
+          const newIds = new Set(updated.subItems.map((s) => s.id));
+          let set = deletedAutoKeysRef.current.get(old.categoryName);
+          for (const s of old.subItems) {
+            if (newIds.has(s.id)) continue;
+            const key = pidFromRowId(s.id) ?? stripAutoRowSuffix(s.description);
+            if (!key) continue;
+            if (!set) {
+              set = new Set();
+              deletedAutoKeysRef.current.set(old.categoryName, set);
+            }
+            set.add(key);
+          }
+          // A row present in the updated block un-marks its traveller (e.g.
+          // the planner manually re-added the row).
+          if (set) {
+            for (const s of updated.subItems) {
+              const pid = pidFromRowId(s.id);
+              if (pid) set.delete(pid);
+              const name = stripAutoRowSuffix(s.description);
+              if (!name) continue;
+              set.delete(name);
+              // A manually re-created row carries a fresh UUID; map its name
+              // back to a participant id ONLY when the name is unambiguous.
+              if (!pid) {
+                const matches = participants.filter(
+                  (p) => (p.userName || "—") === name,
+                );
+                if (matches.length === 1) set.delete(matches[0].id);
               }
-              set.add(name);
             }
           }
-          if (set) for (const name of newNames) set.delete(name);
         }
         return prev.map((b, i) => (i === idx ? updated : b));
       }
@@ -1071,7 +1115,7 @@ export default function TripNew() {
         // previous category never bleed into the new one (Bug 3).
         const autoSubItems = getAutoSubItems(
           updated.categoryName, participants, tripDays, destType, selectedDest, overseasAllowances,
-        ).filter((s) => !isUserDeletedAutoRow(updated.categoryName, s.description));
+        ).filter((s) => !isUserDeletedAutoRow(updated.categoryName, s));
         return prev.map((b, i) => (i === idx ? { ...updated, subItems: autoSubItems } : b));
       }
       // Person-type with no participants yet → empty rows
@@ -1086,7 +1130,7 @@ export default function TripNew() {
       // Deleting the whole category is an explicit act: forget any per-row
       // deletion markers so re-adding the category starts fresh for everyone.
       const removed = prev[idx];
-      if (removed) deletedAutoNamesRef.current.delete(removed.categoryName);
+      if (removed) deletedAutoKeysRef.current.delete(removed.categoryName);
       return prev.filter((_, i) => i !== idx);
     });
   }
