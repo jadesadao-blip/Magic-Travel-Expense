@@ -11,6 +11,7 @@ import {
 } from "@workspace/db";
 import { eq, asc, and, gte, lte, inArray } from "drizzle-orm";
 import { buildTripReportModel, buildPlanTable, currencySlot } from "./reportModel";
+import { groupExpensesByDay } from "./expenseGrouping";
 import { fetchTripReceiptImages } from "./receiptImages";
 import { lakInWords } from "./laoNumber";
 
@@ -434,50 +435,63 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
     });
     ctx.y -= 26;
   };
-  drawExpenseHeader();
 
   const totExp = [0, 0, 0];
   if (expRows.length === 0) {
+    drawExpenseHeader();
     ensureSpace(ctx, 14);
     drawText(ctx, "ບໍ່ມີລາຍການຄ່າໃຊ້ຈ່າຍ", MARGIN + 4, { size: 9, color: rgb(0.5, 0.5, 0.5) });
     ctx.y -= 14;
   } else {
-    expRows.forEach((e, i) => {
-      const slot = currencySlot(fcy, e.currency, e.amountPaid, e.amountLak);
-      totExp[slot.offset] += slot.value;
-      const descLines = wrapText(regularFont, e.description ?? "", 7, colW3[2] - 4);
-      const catLines = wrapText(regularFont, e.categoryName ?? "", 7, colW3[3] - 4);
-      const remarkLines = wrapText(regularFont, e.remark ?? "", 7, colW3[8] - 4);
-      const rowH = cellRowHeight(Math.max(descLines.length, catLines.length, remarkLines.length));
-      // Pagination-aware: if this row starts a new page, redraw the column header.
-      if (ctx.y - (rowH + 2) < MARGIN) {
-        ensureSpace(ctx, PAGE_HEIGHT); // force page break
-        drawExpenseHeader();
-      }
-      const baseY = ctx.y - CELL_ASC;
-      const amountCells = ["", "", ""];
-      amountCells[slot.offset] = fmtAmt2(slot.value, slot.isLak ? "LAK" : slot.offset === 1 ? fcyHeader : "USD");
-      const cols: string[][] = [
-        [String(i + 1)],
-        [e.date],
-        descLines,
-        catLines,
-        [amountCells[0]],
-        [amountCells[1]],
-        [amountCells[2]],
-        [e.isNoBill ? "ບໍ່ມີໃບບິນ" : "ມີໃບບິນ"],
-        remarkLines,
-      ];
-      cols.forEach((cellLines, ci) => {
-        const color = ci === 7 && e.isNoBill ? rgb(0.8, 0.4, 0) : rgb(0, 0, 0);
-        cellLines.forEach((v, li) => {
-          if (v) ctx.page.drawText(v, { x: colX3[ci] + 2, y: baseY - li * CELL_LINE_H, size: 7, font: regularFont, color });
+    // One table per group (pre-trip first, then Day 1, Day 2, …) — same
+    // grouping rule as the in-app timeline and the Excel expense-list sheet.
+    const groups = groupExpensesByDay(expRows);
+    for (const group of groups) {
+      // Group heading + column header; keep them together on a page.
+      ensureSpace(ctx, 34);
+      ctx.page.drawRectangle({ x: MARGIN, y: ctx.y - 12, width: COL_WIDTH, height: 14, color: rgb(0.93, 0.94, 0.97) });
+      ctx.page.drawText(group.label, { x: MARGIN + 2, y: ctx.y - 9, size: 8, font: boldFont, color: rgb(0.18, 0.22, 0.35) });
+      ctx.y -= 16;
+      drawExpenseHeader();
+
+      group.rows.forEach((e, i) => {
+        const slot = currencySlot(fcy, e.currency, e.amountPaid, e.amountLak);
+        totExp[slot.offset] += slot.value;
+        const descLines = wrapText(regularFont, e.description ?? "", 7, colW3[2] - 4);
+        const catLines = wrapText(regularFont, e.categoryName ?? "", 7, colW3[3] - 4);
+        const remarkLines = wrapText(regularFont, e.remark ?? "", 7, colW3[8] - 4);
+        const rowH = cellRowHeight(Math.max(descLines.length, catLines.length, remarkLines.length));
+        // Pagination-aware: if this row starts a new page, redraw the column header.
+        if (ctx.y - (rowH + 2) < MARGIN) {
+          ensureSpace(ctx, PAGE_HEIGHT); // force page break
+          drawExpenseHeader();
+        }
+        const baseY = ctx.y - CELL_ASC;
+        const amountCells = ["", "", ""];
+        amountCells[slot.offset] = fmtAmt2(slot.value, slot.isLak ? "LAK" : slot.offset === 1 ? fcyHeader : "USD");
+        const cols: string[][] = [
+          [String(i + 1)],
+          [e.date],
+          descLines,
+          catLines,
+          [amountCells[0]],
+          [amountCells[1]],
+          [amountCells[2]],
+          [e.isNoBill ? "ບໍ່ມີໃບບິນ" : "ມີໃບບິນ"],
+          remarkLines,
+        ];
+        cols.forEach((cellLines, ci) => {
+          const color = ci === 7 && e.isNoBill ? rgb(0.8, 0.4, 0) : rgb(0, 0, 0);
+          cellLines.forEach((v, li) => {
+            if (v) ctx.page.drawText(v, { x: colX3[ci] + 2, y: baseY - li * CELL_LINE_H, size: 7, font: regularFont, color });
+          });
         });
+        ctx.y -= rowH;
+        drawLine(ctx, MARGIN, ctx.y, MARGIN + COL_WIDTH, rgb(0.9, 0.9, 0.9));
+        ctx.y -= 2;
       });
-      ctx.y -= rowH;
-      drawLine(ctx, MARGIN, ctx.y, MARGIN + COL_WIDTH, rgb(0.9, 0.9, 0.9));
-      ctx.y -= 2;
-    });
+      ctx.y -= 4;
+    }
 
     // Grand total row — identical figures to the Excel sheet's ລວມທັງໝົດ row.
     ensureSpace(ctx, 16);

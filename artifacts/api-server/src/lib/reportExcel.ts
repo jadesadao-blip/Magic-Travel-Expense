@@ -13,6 +13,7 @@ import {
   currencySlot,
   type TripReportModel,
 } from "./reportModel";
+import { groupExpensesByDay } from "./expenseGrouping";
 import { fetchTripReceiptImages, imageDimensions } from "./receiptImages";
 import { lakInWords } from "./laoNumber";
 
@@ -124,36 +125,50 @@ function buildExpenseListSheet(wb: ExcelJS.Workbook, model: TripReportModel): vo
   titleRow.getCell(1).font = { name: LAO_FONT, bold: true, size: 13 };
   ws.addRow([]);
 
-  const head = ws.addRow(["ລ/ດ", "ວັນທີ", "ເນື້ອໃນ", "ໝວດ", "LAK", fcy, "USD", "ໃບບິນ", "ໝາຍເຫດ"]);
-  headerStyle(ws, head);
-  head.eachCell((cell) => (cell.border = THIN));
+  const addHeaderRow = (): void => {
+    const head = ws.addRow(["ລ/ດ", "ວັນທີ", "ເນື້ອໃນ", "ໝວດ", "LAK", fcy, "USD", "ໃບບິນ", "ໝາຍເຫດ"]);
+    headerStyle(ws, head);
+    head.eachCell((cell) => (cell.border = THIN));
+  };
 
   const totExp = [0, 0, 0];
   if (expenses.length === 0) {
+    addHeaderRow();
     const r = ws.addRow(["", "", "ບໍ່ມີລາຍການຄ່າໃຊ້ຈ່າຍ"]);
     ws.mergeCells(r.number, 3, r.number, LAST_COL);
   } else {
-    expenses.forEach((e, i) => {
-      const slot = currencySlot(fcy, e.currency, e.amountPaid, e.amountLak);
-      totExp[slot.offset] += slot.value;
-      const r = ws.addRow([
-        i + 1,
-        e.date,
-        e.description,
-        e.categoryName ?? "",
-        null,
-        null,
-        null,
-        e.isNoBill ? "ບໍ່ມີໃບບິນ" : "ມີໃບບິນ",
-        e.remark ?? "",
-      ]);
-      const col = 5 + slot.offset; // 5 = LAK, 6 = FCY, 7 = USD
-      r.getCell(col).value = slot.isLak ? Math.round(slot.value) : fmt(slot.value);
-      r.getCell(col).numFmt = slot.isLak ? LAK_FMT : FCY_FMT;
-      r.getCell(1).alignment = { horizontal: "center" };
-      r.getCell(3).alignment = { wrapText: true };
-      if (e.isNoBill) r.getCell(8).font = { name: LAO_FONT, color: { argb: "FFCC6600" } };
-      for (let c = 1; c <= LAST_COL; c++) r.getCell(c).border = THIN;
+    // One table per group (pre-trip first, then Day 1, Day 2, …), all on the
+    // same sheet — same grouping rule as the in-app timeline.
+    const groups = groupExpensesByDay(expenses);
+    groups.forEach((group, gi) => {
+      if (gi > 0) ws.addRow([]);
+      const gRow = ws.addRow([group.label]);
+      ws.mergeCells(gRow.number, 1, gRow.number, LAST_COL);
+      gRow.getCell(1).font = { name: LAO_FONT, bold: true, size: 11 };
+      gRow.getCell(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEDEFF7" } };
+      addHeaderRow();
+      group.rows.forEach((e, i) => {
+        const slot = currencySlot(fcy, e.currency, e.amountPaid, e.amountLak);
+        totExp[slot.offset] += slot.value;
+        const r = ws.addRow([
+          i + 1,
+          e.date,
+          e.description,
+          e.categoryName ?? "",
+          null,
+          null,
+          null,
+          e.isNoBill ? "ບໍ່ມີໃບບິນ" : "ມີໃບບິນ",
+          e.remark ?? "",
+        ]);
+        const col = 5 + slot.offset; // 5 = LAK, 6 = FCY, 7 = USD
+        r.getCell(col).value = slot.isLak ? Math.round(slot.value) : fmt(slot.value);
+        r.getCell(col).numFmt = slot.isLak ? LAK_FMT : FCY_FMT;
+        r.getCell(1).alignment = { horizontal: "center" };
+        r.getCell(3).alignment = { wrapText: true };
+        if (e.isNoBill) r.getCell(8).font = { name: LAO_FONT, color: { argb: "FFCC6600" } };
+        for (let c = 1; c <= LAST_COL; c++) r.getCell(c).border = THIN;
+      });
     });
   }
 

@@ -13,7 +13,8 @@ import { getCountryCode, getDestinationCurrency } from "../constants/destination
 import { calculatePerDiem, type Gender, type PerDiemResult } from "./perDiem";
 import { normalizePerDiemName } from "./perDiemExpenseGenerator";
 import { getCompanyInfo, type CompanyInfo } from "./companySettings";
-import { attributeSpendByCategory, participantNameMap, displayExpenseDescription, toFiniteNumber } from "./tripData";
+import { attributeSpendByCategory, participantNameMap, displayExpenseDescription, toFiniteNumber, dayNumberFor } from "./tripData";
+import { isPreTripGroupExpense } from "./expenseGrouping";
 import {
   computeReserveRemaining,
   isAdvanceCashCategory,
@@ -66,6 +67,9 @@ export interface SectionGroup {
 
 export interface ExpenseRow {
   date: string;
+  /** 0 = pre-trip (prepaid/auto rows), 1..N = trip day — same rule as the
+   * in-app timeline (isPreTripGroupExpense + dayNumberFor). */
+  dayNumber: number;
   description: string;
   categoryName: string | null;
   amountPaid: number;
@@ -550,6 +554,12 @@ export async function buildTripReportModel(tripId: number): Promise<TripReportMo
   const reportNameById = participantNameMap(rawParticipants);
   const expenses: ExpenseRow[] = expenseRows.map(({ exp, catName }) => ({
     date: typeof exp.expenseDate === "string" ? exp.expenseDate : String(exp.expenseDate),
+    dayNumber: isPreTripGroupExpense(exp, catName)
+      ? 0
+      : dayNumberFor(
+          trip.startDate,
+          typeof exp.expenseDate === "string" ? exp.expenseDate : String(exp.expenseDate),
+        ),
     description: displayExpenseDescription(exp, reportNameById),
     categoryName: catName ?? null,
     amountPaid: toFiniteNumber(exp.amountPaid),

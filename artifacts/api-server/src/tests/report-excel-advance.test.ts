@@ -197,6 +197,7 @@ describe("buildTripExcel — AIDC plan / certificate sheets", () => {
       noBillExpenses: [
         {
           date: "2026-02-03",
+          dayNumber: 1,
           description: "Taxi (no receipt)",
           categoryName: null,
           amountPaid: 1_000_000,
@@ -295,6 +296,7 @@ describe("buildTripExcel — AIDC plan / certificate sheets", () => {
       noBillExpenses: [
         {
           date: "2026-02-03",
+          dayNumber: 1,
           description: "Taxi (no receipt)",
           categoryName: null,
           amountPaid: 1_000_000,
