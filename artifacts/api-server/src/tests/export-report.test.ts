@@ -49,6 +49,7 @@ const state = vi.hoisted(() => ({
   excelThrows: false,
   batchPdfThrows: false,
   batchPdfEmpty: false,
+  collabRole: null as null | "OWNER" | "EDITOR" | "VIEWER",
 }));
 
 // ---------------------------------------------------------------------------
@@ -98,6 +99,16 @@ vi.mock("../lib/auth", () => ({
     ["PRESIDENT", "FINANCE", "ADMIN", "SUPER_ADMIN"].includes(user.role),
   isSuperAdmin: (user: any) => user.role === "SUPER_ADMIN",
 }));
+
+// Collaborator role lookup — lets tests grant VIEWER/EDITOR access without
+// wiring the trip_collaborators query into the db mock.
+vi.mock("../lib/tripPermissions", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/tripPermissions")>();
+  return {
+    ...actual,
+    getTripRole: async () => state.collabRole,
+  };
+});
 
 // Stub the PDF builder (dynamic import in route handler)
 vi.mock("../lib/reportPdf.js", () => ({
@@ -315,6 +326,7 @@ describe("GET /api/trips/:tripId/export/pdf", () => {
     state.tripRow = null;
     state.pdfThrows = false;
     state.excelThrows = false;
+    state.collabRole = null;
   });
 
   it("returns 400 for a non-numeric tripId", async () => {
@@ -364,6 +376,15 @@ describe("GET /api/trips/:tripId/export/pdf", () => {
     expect(res.status).toBe(200);
   });
 
+  it("returns 200 for a VIEWER collaborator (non-owner EMPLOYEE)", async () => {
+    state.requestingUser = { id: 2, role: "EMPLOYEE" };
+    state.collabRole = "VIEWER";
+    setTrip(1);
+    const res = await request(app).get("/api/trips/7/export/pdf");
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toMatch(/application\/pdf/);
+  });
+
   it("returns 500 when the PDF builder throws", async () => {
     setTrip(1);
     state.pdfThrows = true;
@@ -383,6 +404,7 @@ describe("GET /api/trips/:tripId/export/excel", () => {
     state.tripRow = null;
     state.pdfThrows = false;
     state.excelThrows = false;
+    state.collabRole = null;
   });
 
   it("returns 400 for a non-numeric tripId", async () => {
@@ -432,6 +454,15 @@ describe("GET /api/trips/:tripId/export/excel", () => {
     expect(res.status).toBe(200);
   });
 
+  it("returns 200 for a VIEWER collaborator (non-owner EMPLOYEE)", async () => {
+    state.requestingUser = { id: 2, role: "EMPLOYEE" };
+    state.collabRole = "VIEWER";
+    setTrip(1);
+    const res = await request(app).get("/api/trips/7/export/excel");
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toMatch(/spreadsheetml/);
+  });
+
   it("returns 500 when the Excel builder throws", async () => {
     setTrip(1);
     state.excelThrows = true;
@@ -451,6 +482,7 @@ describe("GET /api/export/excel", () => {
     state.tripRow = null;
     state.pdfThrows = false;
     state.excelThrows = false;
+    state.collabRole = null;
   });
 
   it("returns 403 for EMPLOYEE role", async () => {

@@ -259,7 +259,10 @@ export default function TripSummary() {
   const isSuperAdmin = currentUser?.role === "SUPER_ADMIN";
   const isManager = currentUser?.role === "PRESIDENT" || currentUser?.role === "ADMIN" || isSuperAdmin;
   const isFinance = currentUser?.role === "FINANCE" || currentUser?.role === "ADMIN" || isSuperAdmin;
-  const canExport = isOwner || isManager || isFinance;
+  // Any collaborator (including read-only VIEWER) may download the reports —
+  // matches the server-side canExportTrip rule.
+  const myRole = (trip as unknown as { myRole?: "OWNER" | "EDITOR" | "VIEWER" | null })?.myRole ?? null;
+  const canExport = isOwner || isManager || isFinance || myRole !== null;
 
   return (
     <ErrorBoundary resetKey={location}>

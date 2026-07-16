@@ -817,7 +817,9 @@ export default function TripDetail() {
   const isFinance = currentUser?.role === "FINANCE" || currentUser?.role === "ADMIN" || isSuperAdmin;
   const isLocked = status === "SUBMITTED" || status === "APPROVED" || status === "CLEARED";
   const isPending = transitionMutation.isPending;
-  const canExport = isOwner || isManager || isFinance;
+  // Any collaborator (including read-only VIEWER) may download the reports —
+  // matches the server-side canExportTrip rule.
+  const canExport = isOwner || isManager || isFinance || myRole !== null;
   // SUPER_ADMIN can edit/delete expenses on ANY trip regardless of owner or lock
   // status. ADMIN can manage any trip's content but still respects the lock
   // (matches the backend: ownership bypass via canManageAllTrips, lock bypass

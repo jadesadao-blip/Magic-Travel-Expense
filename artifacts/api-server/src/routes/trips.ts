@@ -2004,16 +2004,26 @@ router.post(
 
 // ── Export Routes ─────────────────────────────────────────────────────────────
 
-function canExportTrip(user: User, trip: { ownerId: number }): boolean {
+async function canExportTrip(
+  user: User,
+  tripId: number,
+  trip: { ownerId: number },
+): Promise<boolean> {
   const role = user.role;
-  return (
+  if (
     trip.ownerId === user.id ||
     role === "MANAGER" ||
     role === "PRESIDENT" ||
     role === "FINANCE" ||
     role === "ADMIN" ||
     role === "SUPER_ADMIN"
-  );
+  ) {
+    return true;
+  }
+  // Any collaborator on the trip — including VIEWER — may download the
+  // Excel/PDF reports: sharing a plan read-only is meant to include reading
+  // the exported documents.
+  return (await getTripRole(tripId, user.id)) !== null;
 }
 
 router.get(
@@ -2030,7 +2040,7 @@ router.get(
       res.status(404).json({ error: msg(req, MSG_TRIP_NOT_FOUND) });
       return;
     }
-    if (!canExportTrip(req.appUser!, row.trip)) {
+    if (!(await canExportTrip(req.appUser!, params.data.tripId, row.trip))) {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
@@ -2065,7 +2075,7 @@ router.get(
       res.status(404).json({ error: msg(req, MSG_TRIP_NOT_FOUND) });
       return;
     }
-    if (!canExportTrip(req.appUser!, row.trip)) {
+    if (!(await canExportTrip(req.appUser!, params.data.tripId, row.trip))) {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
