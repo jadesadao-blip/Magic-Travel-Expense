@@ -80,6 +80,9 @@ const EMPLOYEES = [
   // exercises the participant-id-keyed sticky-deletion markers.
   { id: 6, fullName: "Twin", employeeCode: "E6", role: "EMPLOYEE", perDiemRate: 100_000, accommodationRate: 200_000, levelNumber: 3, gender: "MALE" },
   { id: 7, fullName: "Twin", employeeCode: "E7", role: "EMPLOYEE", perDiemRate: 200_000, accommodationRate: 200_000, levelNumber: 3, gender: "MALE" },
+  // L8 president with NO domestic per-diem rate (overseas-only travellers) —
+  // exercises the "row absent because the rate was 0 at the time" path.
+  { id: 8, fullName: "Prez", employeeCode: "E8", role: "EMPLOYEE", perDiemRate: 0, accommodationRate: 500_000, levelNumber: 8, gender: "MALE" },
 ];
 
 const LEVELS = [
@@ -818,6 +821,128 @@ describe("TripNew — deleted per-diem rows stay deleted (sticky deletion)", () 
       expect(screen.getByTestId("subitem-amount-0")).toHaveValue("500,000.00"),
     );
     expect(subitemRows()).toHaveLength(1);
+  });
+});
+
+describe("TripNew — a row absent for lack of a rate is NOT a deleted row (bug: lost president per-diem)", () => {
+  it("re-adds the president's per-diem row once the overseas rate applies, and submits it in the create payload", { timeout: 90_000 }, async () => {
+    renderForm();
+    await setDates("10/06/2026", "12/06/2026"); // 3 days
+
+    // Domestic (default) roster entry: Prez has NO domestic per-diem rate →
+    // getAutoSubItems skips his row entirely at this point.
+    await addEmployee(0, 1, "Somchai");
+    await addEmployee(1, 8, "Prez"); // L8 president, perDiemRate 0
+    await dropGenericBlock(); // keep accommodation + per-diem only
+
+    // Only Somchai has a row (at 70% — a president is on the roster).
+    await waitFor(() => expect(subitemRows()).toHaveLength(1));
+    expect(screen.getByTestId("subitem-amount-0")).toHaveValue("210,000.00");
+
+    // NOW the trip becomes overseas → the president's DB meal rate (L8 = 100
+    // USD/day) exists. His row must APPEAR — its earlier absence was a
+    // missing rate, not a user deletion.
+    await selectOverseasDest(OVERSEAS_DEST);
+
+    await waitFor(() => expect(subitemRows()).toHaveLength(2));
+    const amounts = screen
+      .getAllByTestId(/^subitem-amount-\d+$/)
+      .map((i) => (i as HTMLInputElement).value)
+      .sort();
+    // Somchai L3 male → 3 × 80 = 240 (no overseas male reduction);
+    // Prez L8 → 3 × 100 = 300.
+    expect(amounts).toEqual(["240.00", "300.00"]);
+
+    // The CREATED plan must contain the president's row — this is exactly
+    // what was silently lost before ($573 on screen, $273 saved).
+    await userEvent.type(
+      screen.getByPlaceholderText("ເຊັ່ນ: ໄປວຽກຫຼວງພະບາງ"),
+      "Overseas trip with president",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "ບັນທຶກການເດີນທາງ" }));
+    await waitFor(() => expect(createTripMutate).toHaveBeenCalledTimes(1));
+    const payload = createTripMutate.mock.calls[0][0] as {
+      data: {
+        categories: Array<{ categoryName: string; subItem: string; allocatedAmount: number; currency: string }>;
+      };
+    };
+    const perDiemRows = payload.data.categories.filter(
+      (c) => c.categoryName === "ອັດຕາກິນຂອງພະນັກງານ",
+    );
+    expect(perDiemRows.map((r) => r.allocatedAmount).sort((a, b) => a - b)).toEqual([240, 300]);
+    expect(perDiemRows.some((r) => r.subItem.includes("Prez") && r.allocatedAmount === 300)).toBe(true);
+    perDiemRows.forEach((r) => expect(r.currency).toBe("USD"));
+  });
+
+  it("still keeps an explicitly deleted row deleted after the overseas rate arrives", { timeout: 90_000 }, async () => {
+    renderForm();
+    await setDates("10/06/2026", "12/06/2026");
+
+    await selectOverseasDest(OVERSEAS_DEST);
+    await addEmployee(0, 1, "Somchai");
+    await addEmployee(1, 3, "Director"); // L8, has an overseas rate
+    await dropGenericBlock();
+    await waitFor(() => expect(subitemRows()).toHaveLength(2));
+
+    // Explicitly delete the president's row.
+    const presidentRow = screen.getByTestId("subitem-row-1");
+    await userEvent.click(
+      within(presidentRow).getAllByRole("button", { name: "ລຶບລາຍການ" })[0],
+    );
+    await waitFor(() => expect(subitemRows()).toHaveLength(1));
+
+    // Date-change recompute → the deleted row must STAY deleted.
+    const [, endInput] = screen.getAllByPlaceholderText("dd/mm/yyyy");
+    await userEvent.clear(endInput);
+    await userEvent.type(endInput, "14/06/2026");
+    await waitFor(() =>
+      expect(screen.getByTestId("subitem-amount-0")).toHaveValue("400.00"), // 5 × 80
+    );
+    expect(subitemRows()).toHaveLength(1);
+  });
+});
+
+describe("TripNew edit mode — saved overseas room amounts restored by occupant names", () => {
+  it("matches saved room rows to the re-assigned rooms by occupant names instead of redistributing evenly", async () => {
+    // Saved plan: Director private $446; Somchai+NoRate shared $167; Noy $159.
+    // Edit prefill rebuilds these rows with fresh UUIDs and NO occupant ids —
+    // the recompute must match them back by the names in the sub-item label,
+    // NOT flatten them to 3 × $257.33.
+    sessionStorage.setItem(
+      "trip_prefill",
+      JSON.stringify({
+        source: "edit",
+        editTripId: 77,
+        tripName: "Overseas edit",
+        destination: OVERSEAS_DEST,
+        startDate: "2026-06-10",
+        endDate: "2026-06-12",
+        categories: [
+          { categoryName: "ຄ່າທີ່ພັກ", subItem: "Director", allocatedAmount: 446, currency: "USD" },
+          // Reverse of the room's natural occupant order — matching must be order-insensitive.
+          { categoryName: "ຄ່າທີ່ພັກ", subItem: "NoRate, Somchai", allocatedAmount: 167, currency: "USD" },
+          { categoryName: "ຄ່າທີ່ພັກ", subItem: "Noy", allocatedAmount: 159, currency: "USD" },
+        ],
+        participants: [
+          { userId: 3, userName: "Director", role: "EMPLOYEE", accommodationRate: 500_000, levelNumber: 8 },
+          { userId: 1, userName: "Somchai", role: "EMPLOYEE", accommodationRate: 200_000, levelNumber: 3 },
+          { userId: 4, userName: "NoRate", role: "EMPLOYEE", accommodationRate: 0, levelNumber: 3 },
+          { userId: 5, userName: "Noy", role: "EMPLOYEE", accommodationRate: 200_000, levelNumber: 3 },
+        ],
+      }),
+    );
+    renderForm();
+
+    // Rooms re-assigned: Director private, Somchai+NoRate shared, Noy solo.
+    await waitFor(() => expect(roomRows()).toHaveLength(3));
+
+    await waitFor(() => {
+      const amounts = screen
+        .getAllByTestId(/^room-amount-\d+$/)
+        .map((i) => (i as HTMLInputElement).value)
+        .sort();
+      expect(amounts).toEqual(["159", "167", "446"]);
+    });
   });
 });
 

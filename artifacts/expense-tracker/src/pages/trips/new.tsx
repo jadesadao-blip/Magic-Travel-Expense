@@ -831,7 +831,6 @@ export default function TripNew() {
     prevParticipantNamesRef.current = new Map(
       participants.map((p) => [p.id, p.userName || "—"]),
     );
-    const stripAutoSuffix = stripAutoRowSuffix;
     // A traveller REMOVED from the roster forgets their "deleted row" marker:
     // if they are re-added later they count as a genuinely new participant and
     // get a fresh auto row (per the task rule "new participants still get rows").
@@ -880,11 +879,50 @@ export default function TripNew() {
               const prevItems = block.subItems;
               const matchedPrevIds = new Set<string>();
 
+              // Canonical occupant-name key for a room: sorted, comma-joined.
+              // Saved plan rows label accommodation sub-items with the room's
+              // occupant names ("Mr A, Ms B"), so edit-mode rows (fresh UUIDs,
+              // no roomOccupantIds) can still be matched back to their room.
+              const roomNameKey = (r: SubItem) =>
+                (r.roomOccupantIds ?? [])
+                  .filter((id) => id !== "")
+                  .map((id) => participants.find((p) => p.id === id)?.userName)
+                  .filter((n): n is string => !!n && n.trim().length > 0)
+                  .map((n) => n.trim())
+                  .sort()
+                  .join(", ");
+              const labelNameKey = (label: string) =>
+                label
+                  .split(",")
+                  .map((n) => n.trim())
+                  .filter((n) => n.length > 0)
+                  .sort()
+                  .join(", ");
+
               const firstPass = autoRooms.map((r) => {
                 const prevRoom = prevItems.find((s) => s.id === r.id);
                 if (prevRoom?.rawAmount) {
                   matchedPrevIds.add(prevRoom.id);
                   return { ...r, rawAmount: prevRoom.rawAmount };
+                }
+                // Fall back to matching by occupant names: edit-mode prefill
+                // rows carry the saved sub-item label instead of a
+                // deterministic id. Without this, EVERY typed room amount was
+                // treated as "orphaned" on the first recompute after opening
+                // the edit page and redistributed evenly across all rooms
+                // (446/167/159 became 257.33 × 3).
+                const key = roomNameKey(r);
+                if (key) {
+                  const byName = prevItems.find(
+                    (s) =>
+                      !matchedPrevIds.has(s.id) &&
+                      s.rawAmount &&
+                      labelNameKey(s.description) === key,
+                  );
+                  if (byName) {
+                    matchedPrevIds.add(byName.id);
+                    return { ...r, rawAmount: byName.rawAmount };
+                  }
                 }
                 return r;
               });
@@ -931,26 +969,21 @@ export default function TripNew() {
           block.categoryName, participants, tripDays, destType, selectedDest, overseasAllowances, block.subItems,
         );
         // Respect user deletions: a traveller row the planner removed from this
-        // block must NOT be silently re-added on a date/roster recompute. A row
-        // is kept only when it already exists in the block (by name), or its
-        // traveller was newly added or renamed since the previous recompute.
+        // block must NOT be silently re-added on a date/roster recompute.
         // (The 70% president rule is unaffected — getAutoSubItems still sees
         // the full roster; only the deleted traveller's own row is dropped.)
-        const existingNames = new Set(
-          block.subItems.map((s) => stripAutoSuffix(s.description)),
-        );
         const newSubItems = regenerated.filter((s) => {
-          const name = stripAutoSuffix(s.description);
           // A row the user explicitly deleted this session stays deleted, no
-          // matter which recompute path tries to bring it back.
-          if (isUserDeletedAutoRow(block.categoryName, s)) return false;
-          if (existingNames.has(name)) return true;
-          const p = participants.find((pt) => (pt.userName || "—") === name);
-          if (!p) return true;
-          if (prevNames == null) return false; // first run: plan rows are the truth
-          const prevName = prevNames.get(p.id);
-          // undefined → newly added traveller; changed → renamed traveller.
-          return prevName === undefined || prevName !== (p.userName || "—");
+          // matter which recompute path tries to bring it back. This marker
+          // set is the ONLY deletion signal: inferring deletion from a row's
+          // mere absence (the old prevNames heuristic) wrongly suppressed
+          // rows that were absent for other reasons — e.g. a president whose
+          // per-diem rate was 0/unavailable at the moment they were added
+          // (domestic rate unset, overseas allowances still loading) never
+          // got a row back once the real rate arrived, so the CREATED plan
+          // silently lost their budget line while the server generator still
+          // produced their expense → false "over budget".
+          return !isUserDeletedAutoRow(block.categoryName, s);
         });
         // Only replace if something actually changed to avoid re-render loops
         const subsChanged =
