@@ -296,7 +296,7 @@ describe("generatePerDiemExpenses() — budget category lookup", () => {
   // No matching category → categoryId stays null (not an error)
   // -------------------------------------------------------------------------
 
-  it("sets categoryId to null when no budget category name contains 'ອັດຕາກິນ'", async () => {
+  it("generates nothing when no budget category name contains 'ອັດຕາກິນ' (plan is source of truth)", async () => {
     const unrelatedCategories = [
       { id: 10, categoryName: "ທ່ອງທ່ຽວ" },
       { id: 11, categoryName: "ທີ່ພັກ" },
@@ -306,22 +306,18 @@ describe("generatePerDiemExpenses() — budget category lookup", () => {
 
     const count = await generatePerDiemExpenses(10);
 
-    expect(count).toBe(1);
-    expect(state.insertCallCount).toBe(1);
-
-    const inserts = state.insertedValues as Array<{ categoryId: number | null }>;
-    expect(inserts[0].categoryId).toBeNull();
+    expect(count).toBe(0);
+    expect(state.insertCallCount).toBe(0);
+    expect(state.insertedValues).toBeNull();
   });
 
-  it("sets categoryId to null when the trip has no budget categories at all", async () => {
+  it("generates nothing when the trip has no budget categories at all", async () => {
     queueDomestic({ categories: [] });
 
     const count = await generatePerDiemExpenses(10);
 
-    expect(count).toBe(1);
-
-    const inserts = state.insertedValues as Array<{ categoryId: number | null }>;
-    expect(inserts[0].categoryId).toBeNull();
+    expect(count).toBe(0);
+    expect(state.insertedValues).toBeNull();
   });
 
   // -------------------------------------------------------------------------
@@ -386,10 +382,11 @@ describe("generatePerDiemExpenses() — budget category lookup", () => {
     expect(byUser.get(2)).toBe(101);
   });
 
-  it("falls back to the first per-diem row when a participant has no matching sub-item", async () => {
+  it("skips a participant whose named per-diem row was deleted from the plan", async () => {
     state.selectQueue = [
       [makeTripRow()],
-      // Per-diem rows whose sub-items match nobody on the trip.
+      // Only NAMED per-diem rows, none matching the participant — their own
+      // row was deleted from the plan, so they get no auto per-diem.
       [
         { id: 200, categoryName: "ອັດຕາກິນ", subItem: "Someone Else" },
         { id: 201, categoryName: "ອັດຕາກິນ", subItem: "Another Person" },
@@ -399,8 +396,28 @@ describe("generatePerDiemExpenses() — budget category lookup", () => {
       [],
     ];
 
-    await generatePerDiemExpenses(10);
+    const count = await generatePerDiemExpenses(10);
 
+    expect(count).toBe(0);
+    expect(state.insertedValues).toBeNull();
+  });
+
+  it("falls back to the first per-diem row when an unnamed (legacy) row exists", async () => {
+    state.selectQueue = [
+      [makeTripRow()],
+      // A legacy unnamed row covers travellers without their own named row.
+      [
+        { id: 200, categoryName: "ອັດຕາກິນ", subItem: null },
+        { id: 201, categoryName: "ອັດຕາກິນ", subItem: "Another Person" },
+      ],
+      [makeUserRow()],
+      [makeLevelRow()],
+      [],
+    ];
+
+    const count = await generatePerDiemExpenses(10);
+
+    expect(count).toBe(1);
     const inserts = state.insertedValues as Array<{ categoryId: number | null }>;
     expect(inserts[0].categoryId).toBe(200);
   });

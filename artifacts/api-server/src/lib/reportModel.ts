@@ -11,6 +11,7 @@ import {
 import { eq, asc, and, isNull, inArray } from "drizzle-orm";
 import { getCountryCode, getDestinationCurrency } from "../constants/destinations";
 import { calculatePerDiem, type Gender, type PerDiemResult } from "./perDiem";
+import { normalizePerDiemName } from "./perDiemExpenseGenerator";
 import { getCompanyInfo, type CompanyInfo } from "./companySettings";
 import { attributeSpendByCategory, participantNameMap, displayExpenseDescription, toFiniteNumber } from "./tripData";
 import {
@@ -22,6 +23,10 @@ import {
 export interface EnrichedParticipant {
   userId: number | null;
   fullName: string;
+  /** Plan-time snapshot name (trip.participants userName) — per-diem budget
+   * rows were created from this name, so plan matching must accept it even
+   * after the user was renamed in the users table. */
+  snapshotName: string;
   role: string;
   levelNumber: number;
   levelName: string;
@@ -220,9 +225,25 @@ export function buildPlanTable(model: TripReportModel): PlanTable {
     for (const p of participants) addRow(rowsI, `${p.fullName} (ໄປ-ກັບ)`, "LAK", 0, 0, 0, 0);
   }
 
-  // Section II — Per-diem (computed per participant)
+  // Section II — Per-diem (computed per participant, filtered by the saved
+  // plan: a traveller whose per-diem budget row was deleted from the plan is
+  // omitted, mirroring perDiemExpenseGenerator. A legacy unnamed per-diem row
+  // keeps everyone; no per-diem rows at all → empty section.)
   const rowsII = addSection("II", "ອັດຕາກິນຂອງພະນັກງານ");
+  const secIIRows = getSection(2)?.rows ?? [];
+  const perDiemPlanNames = new Set(
+    secIIRows.map((r) => normalizePerDiemName(r.subItem)).filter(Boolean),
+  );
+  const hasUnnamedPerDiemPlanRow = secIIRows.some(
+    (r) => !normalizePerDiemName(r.subItem),
+  );
   for (const p of participants) {
+    if (
+      !hasUnnamedPerDiemPlanRow &&
+      !perDiemPlanNames.has(normalizePerDiemName(p.fullName)) &&
+      !perDiemPlanNames.has(normalizePerDiemName(p.snapshotName))
+    )
+      continue;
     const budgetLak =
       p.perDiemCurrency === "USD" ? p.perDiemTotal * convert.rateOf("USD") : p.perDiemTotal;
     const content = `${p.fullName} (${levelLabel(p.levelNumber, p.levelName, p.role)}) ເດີນທາງ ${fmtDateShort(trip.startDate)}–${fmtDateShort(trip.endDate)} ${p.perDiemFormula}`;
@@ -450,6 +471,7 @@ export async function buildTripReportModel(tripId: number): Promise<TripReportMo
     return {
       userId: p.userId,
       fullName: user?.fullName ?? p.userName,
+      snapshotName: p.userName,
       role: p.role,
       levelNumber,
       levelName: level?.levelName ?? "",

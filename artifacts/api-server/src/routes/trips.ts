@@ -882,7 +882,10 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
   // When an already-activated trip's budget plan is edited, the per-diem
   // amounts may have changed — drop the auto-generated per-diem rows and
   // recreate them from the new plan so actuals stay in sync.
-  if (isPlanMutation && updated.status === "ACTIVE") {
+  // A roster-only edit (participants changed without touching categories/dates)
+  // must also regenerate: a removed traveller's stale auto per-diem row would
+  // otherwise linger.
+  if ((isPlanMutation || newParticipants !== undefined) && updated.status === "ACTIVE") {
     await deletePerDiemExpenses(updated.id);
     await generatePerDiemExpenses(updated.id);
     // Only re-sync the auto-deducted flight/accommodation/visa "already paid"

@@ -123,6 +123,22 @@ export async function generatePerDiemExpenses(
   const perDiemRows = categoryRows.filter((c) =>
     c.categoryName.toLowerCase().includes("ອັດຕາກິນ"),
   );
+  // The saved plan is the source of truth: when the planner removed the whole
+  // per-diem category from the budget, no per-diem is paid — generating rows
+  // anyway would silently re-add a deduction the user explicitly deleted.
+  if (perDiemRows.length === 0) {
+    logger.info(
+      { tripId },
+      "Skipping per-diem generation: plan has no per-diem (ອັດຕາກິນ) budget category",
+    );
+    return 0;
+  }
+  // Legacy plans may carry a single unnamed per-diem row covering everyone.
+  // Only when such a row exists do participants without their own named row
+  // still receive a generated per-diem (attributed to the fallback row).
+  const hasUnnamedPerDiemRow = perDiemRows.some(
+    (r) => !normalizePerDiemName(r.subItem),
+  );
   // Fallback used when a participant has no matching per-person budget row
   // (e.g. an unnamed sub-item): keep the previous behaviour of attributing to
   // the first per-diem row rather than dropping the expense's category link.
@@ -250,6 +266,13 @@ export async function generatePerDiemExpenses(
     const userName = participant.userName || userRow?.fullName || "";
     const guestRate = participant.perDiemRate ?? 0;
 
+    // Plan-as-source-of-truth: a traveller whose per-diem budget row was
+    // deleted from the plan gets NO auto per-diem. (Skipping their row never
+    // affects the 70% president rule for others — tripHasPresident is derived
+    // from the roster's employee levels, not from the budget rows.)
+    const plannedRowId = perDiemRowByName.get(normalizePerDiemName(userName));
+    if (plannedRowId == null && !hasUnnamedPerDiemRow) continue;
+
     let amountPaid = 0;
     let amountLak = 0;
     let currency = "LAK";
@@ -329,8 +352,7 @@ export async function generatePerDiemExpenses(
       ? `ອັດຕາກິນ (PRE) ${days} ວັນ — ${userName}`
       : `ອັດຕາກິນ (PRE) ${days} ວັນ`;
 
-    const perPersonCategoryId =
-      perDiemRowByName.get(normalizePerDiemName(userName)) ?? fallbackCategoryId;
+    const perPersonCategoryId = plannedRowId ?? fallbackCategoryId;
 
     inserts.push({
       tripId,

@@ -788,9 +788,19 @@ export default function TripNew() {
     [participants],
   );
 
+  // Tracks the previous roster (participant id → name) so the recompute effect
+  // can tell "user deleted this traveller's row" (keep it deleted) apart from
+  // "traveller was just added / renamed" (generate their row).
+  const prevParticipantNamesRef = useRef<Map<string, string> | null>(null);
+
   useEffect(() => {
     const tripDays = computeTripDays(startDate, endDate);
     const tripNights = computeTripNights(startDate, endDate);
+    const prevNames = prevParticipantNamesRef.current;
+    prevParticipantNamesRef.current = new Map(
+      participants.map((p) => [p.id, p.userName || "—"]),
+    );
+    const stripAutoSuffix = (d: string) => d.replace(/\s*·\s*70%\s*$/u, "").trim();
     setBlocks((prev) => {
       const next = prev.map((block) => {
         // Accommodation: when the participant SET changes (someone added or
@@ -868,9 +878,28 @@ export default function TripNew() {
           return changed ? { ...block, subItems: newRooms } : block;
         }
         if (!isPersonAutoCategory(block.categoryName) || participants.length === 0) return block;
-        const newSubItems = getAutoSubItems(
+        const regenerated = getAutoSubItems(
           block.categoryName, participants, tripDays, destType, selectedDest, overseasAllowances, block.subItems,
         );
+        // Respect user deletions: a traveller row the planner removed from this
+        // block must NOT be silently re-added on a date/roster recompute. A row
+        // is kept only when it already exists in the block (by name), or its
+        // traveller was newly added or renamed since the previous recompute.
+        // (The 70% president rule is unaffected — getAutoSubItems still sees
+        // the full roster; only the deleted traveller's own row is dropped.)
+        const existingNames = new Set(
+          block.subItems.map((s) => stripAutoSuffix(s.description)),
+        );
+        const newSubItems = regenerated.filter((s) => {
+          const name = stripAutoSuffix(s.description);
+          if (existingNames.has(name)) return true;
+          const p = participants.find((pt) => (pt.userName || "—") === name);
+          if (!p) return true;
+          if (prevNames == null) return false; // first run: plan rows are the truth
+          const prevName = prevNames.get(p.id);
+          // undefined → newly added traveller; changed → renamed traveller.
+          return prevName === undefined || prevName !== (p.userName || "—");
+        });
         // Only replace if something actually changed to avoid re-render loops
         const subsChanged =
           newSubItems.length !== block.subItems.length ||

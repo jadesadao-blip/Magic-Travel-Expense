@@ -78,7 +78,20 @@ vi.mock("@workspace/db", () => ({
           case "trips":
             return { innerJoin: () => ({ where: () => Promise.resolve([tripRow]) }) };
           case "budgetCategories":
-            return { where: () => ({ orderBy: () => Promise.resolve([]) }) };
+            // Legacy-style unnamed per-diem plan row: keeps every participant in
+            // Section II (the saved plan now filters Section II rows).
+            return { where: () => ({ orderBy: () => Promise.resolve([
+          {
+            id: 99,
+            tripId: 1,
+            categoryName: "II. ອັດຕາກິນຂອງພະນັກງານ",
+            subItem: null,
+            participantUserId: null,
+            allocatedAmount: 0,
+            currency: "LAK",
+            rateSnapshot: 1,
+          },
+            ]) }) };
           case "dailyExpenses":
             return { leftJoin: () => ({ where: () => ({ orderBy: () => Promise.resolve([]) }) }) };
           case "advanceCashRecords":

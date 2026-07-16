@@ -72,6 +72,18 @@ const mockCategoryRows = [
     currency: "USD",
     rateSnapshot: USD_RATE,
   },
+  // Legacy-style unnamed per-diem plan row: keeps every participant in
+  // Section II (the saved plan now filters Section II rows).
+  {
+    id: 40,
+    tripId: 1,
+    categoryName: "II. ອັດຕາກິນຂອງພະນັກງານ",
+    subItem: null,
+    participantUserId: null,
+    allocatedAmount: 0,
+    currency: "LAK",
+    rateSnapshot: 1,
+  },
 ];
 
 // One actual expense per category so the attributed actual LAK is the whole

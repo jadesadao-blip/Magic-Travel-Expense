@@ -169,7 +169,9 @@ describe("generatePerDiemExpenses() — domestic trip is never classified overse
 
     state.selectQueue = [
       [tripRow], // trip lookup
-      [], // budget categories
+      // Legacy-style unnamed per-diem row: keeps everyone eligible (the plan
+      // is now the source of truth — no per-diem rows means no generation).
+      [{ id: 90, categoryName: "ອັດຕາກິນ", subItem: null }], // budget categories
       [{ id: 1, fullName: "ທ. ສົມສັກ", employeeLevelId: 11, gender: "MALE" }], // users
       [{ id: 11, levelName: "Officer", levelNumber: 3, perDiemRate: 150_000, accommodationRate: 50_000 }], // levels
       [], // existing auto rows (idempotency)

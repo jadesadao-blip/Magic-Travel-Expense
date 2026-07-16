@@ -835,23 +835,27 @@ describe("PATCH /api/trips/:tripId — per-diem regeneration for ACTIVE trip wit
   });
 
   // -------------------------------------------------------------------------
-  // Guard: participants-only PATCH must NOT trigger regeneration
+  // Roster-only PATCH DOES trigger regeneration: removing/adding travellers
+  // must be reflected in the auto per-diem rows (plan is source of truth).
   // -------------------------------------------------------------------------
 
-  it("participants-only PATCH (no plan field) does not trigger per-diem regeneration", async () => {
+  it("participants-only PATCH (no plan field) regenerates per-diem for the new roster", async () => {
     const tripRow = makeBaseTrip();
     state.tripWithOwner = { trip: tripRow, ownerName: "Trip Owner" };
     state.updatedTripRow = tripRow;
     state.generatorTripRow = { ...tripRow };
 
-    // Send ONLY participants — no plan field → isPlanMutation is false.
+    // Send ONLY participants — no plan field. Roster changes still regenerate
+    // so removed travellers lose their auto per-diem rows.
     const res = await request(app)
       .patch(PATCH_ROUTE)
       .send({ participants: [EMPLOYEE_PARTICIPANT, GUEST_PARTICIPANT] });
 
     expect(res.status).toBe(200);
-    expect(state.callSequence).toEqual([]);
-    expect(state.insertedPerDiem).toBeNull();
+    expect(state.callSequence).toEqual([
+      "delete:dailyExpensesTable",
+      "insert:dailyExpensesTable",
+    ]);
   });
 
   // -------------------------------------------------------------------------
