@@ -43,6 +43,22 @@ const PAGE_HEIGHT = 841.89;
 const MARGIN = 40;
 const COL_WIDTH = PAGE_WIDTH - MARGIN * 2;
 
+// ── Table cell metrics (7pt body text) ───────────────────────────────────────
+// Lao stacked diacritics extend well above the ascender and below the baseline,
+// so table rows need a real line pitch + baseline drop from the row top or the
+// glyphs cross the horizontal separator lines. All three tables (budget plan,
+// expense list, no-bill certificate) must share these metrics so borders always
+// enclose their text.
+const CELL_LINE_H = 11;  // vertical pitch between wrapped lines (was 9 → overlap)
+const CELL_ASC = 9;      // first baseline sits this far below the row top
+const CELL_DESC = 4;     // padding below the last baseline (descenders/low vowels)
+const WRAP_SAFETY = 3;   // wrap early so measured Lao widths never exceed the column
+
+/** Row height that fully encloses `lineCount` wrapped lines of 7pt Lao text. */
+function cellRowHeight(lineCount: number): number {
+  return CELL_ASC + Math.max(lineCount - 1, 0) * CELL_LINE_H + CELL_DESC;
+}
+
 type DrawCtx = {
   page: PDFPage;
   font: PDFFont;
@@ -90,11 +106,15 @@ function drawLine(ctx: DrawCtx, x1: number, y: number, x2: number, color = rgb(0
 function wrapText(font: PDFFont, text: string, size: number, maxWidth: number): string[] {
   const str = (text ?? "").replace(/\s+/g, " ").trim();
   if (!str) return [""];
+  // Safety margin: widthOfTextAtSize slightly under-measures some Lao cluster
+  // shapes (mark advances/kerning applied at render time), so wrap a touch
+  // early or long Lao lines can spill past the column's right edge.
+  const limit = Math.max(maxWidth - WRAP_SAFETY, 10);
   const lines: string[] = [];
   let current = "";
   for (const ch of str) {
     const candidate = current + ch;
-    if (font.widthOfTextAtSize(candidate, size) <= maxWidth) {
+    if (font.widthOfTextAtSize(candidate, size) <= limit) {
       current = candidate;
       continue;
     }
@@ -231,20 +251,73 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   const totalBudget = model.totals.budgetLak;
   const totalSpent = model.totals.actualLak;
 
+  // Plan table is built early because Section 1 reuses its per-currency grand
+  // totals (single source of truth shared with the Excel plan sheet).
+  const planTable = buildPlanTable(model);
+  const fcy = model.fcy;
+
+  const fmtAmt2 = (n: number, currency: string): string =>
+    ["LAK", "VND", "KRW", "JPY"].includes(currency)
+      ? Math.round(n).toLocaleString("en-US")
+      : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
   const summaryRows: [string, string, string, string][] = [
     ["ຊື່ການເດີນທາງ", trip.tripName ?? "", "ສະຖານະ", trip.status],
     ["ເຈົ້າຂອງ", ownerName ?? "", "ຈຸດໝາຍປາຍທາງ", trip.destination ?? ""],
     ["ລະຫັດໂຄງການ", trip.projectCode ?? "-", "ສະກຸນເງິນຫຼັກ", trip.baseCurrency],
     ["ວັນທີເລີ່ມ", fmtDate(trip.startDate), "ວັນທີສິ້ນສຸດ", fmtDate(trip.endDate)],
-    ["ງົບປະມານລວມ (ກີບ)", fmt(totalBudget), "ໃຊ້ຈ່າຍລວມ (ກີບ)", fmt(totalSpent)],
-    ["ຍັງເຫຼືອ (ກີບ)", fmt(totalBudget - totalSpent), "", ""],
   ];
 
   for (const [l1, v1, l2, v2] of summaryRows) {
     ensureSpace(ctx, 14);
     labelValue(ctx, l1, v1, 0);
-    labelValue(ctx, l2, v2, 1);
+    if (l2) labelValue(ctx, l2, v2, 1);
     ctx.y -= 14;
+  }
+
+  // Per-currency budget/spent/remaining — one block per currency the trip was
+  // actually disbursed in (from the shared plan-table totals). Non-LAK blocks
+  // carry a kip-equivalent line; kip-only trips keep the plain LAK layout.
+  {
+    const t = planTable.totals;
+    const fcyLbl = fcy && fcy !== "LAK" && fcy !== "USD" ? fcy : "";
+    const currencyBlocks: { cur: string; b: number; a: number; r: number }[] = [];
+    if (t[0] !== 0 || t[3] !== 0 || t[6] !== 0)
+      currencyBlocks.push({ cur: "LAK", b: t[0], a: t[3], r: t[6] });
+    if (fcyLbl && (t[1] !== 0 || t[4] !== 0 || t[7] !== 0))
+      currencyBlocks.push({ cur: fcyLbl, b: t[1], a: t[4], r: t[7] });
+    if (t[2] !== 0 || t[5] !== 0 || t[8] !== 0)
+      currencyBlocks.push({ cur: "USD", b: t[2], a: t[5], r: t[8] });
+
+    const nonLak = currencyBlocks.filter((c) => c.cur !== "LAK");
+    if (nonLak.length === 0) {
+      // Kip-only trip: plain LAK summary, no redundant equivalence lines.
+      ensureSpace(ctx, 14);
+      labelValue(ctx, "ງົບປະມານລວມ (ກີບ)", fmt(totalBudget), 0);
+      labelValue(ctx, "ໃຊ້ຈ່າຍລວມ (ກີບ)", fmt(totalSpent), 1);
+      ctx.y -= 14;
+      ensureSpace(ctx, 14);
+      labelValue(ctx, "ຍັງເຫຼືອ (ກີບ)", fmt(totalBudget - totalSpent), 0);
+      ctx.y -= 14;
+    } else {
+      for (const c of currencyBlocks) {
+        ensureSpace(ctx, 14);
+        labelValue(ctx, `ງົບປະມານລວມ (${c.cur})`, fmtAmt2(c.b, c.cur), 0);
+        labelValue(ctx, `ໃຊ້ຈ່າຍລວມ (${c.cur})`, fmtAmt2(c.a, c.cur), 1);
+        ctx.y -= 14;
+        ensureSpace(ctx, 14);
+        labelValue(ctx, `ຍັງເຫຼືອ (${c.cur})`, fmtAmt2(c.r, c.cur), 0);
+        ctx.y -= 14;
+        if (c.cur !== "LAK") {
+          // Kip equivalent using the trip's configured rate for this currency.
+          const eq = `ງົບປະມານ ${fmt(model.convert.toLak(c.b, c.cur))} ກີບ  |  ໃຊ້ຈ່າຍ ${fmt(model.convert.toLak(c.a, c.cur))} ກີບ  |  ຍັງເຫຼືອ ${fmt(model.convert.toLak(c.r, c.cur))} ກີບ`;
+          ensureSpace(ctx, 13);
+          drawText(ctx, `ທຽບເທົ່າກີບ (${c.cur}):`, MARGIN + 12, { font: ctx.bold, size: 8, color: rgb(0.3, 0.3, 0.3) });
+          drawText(ctx, eq, MARGIN + 100, { size: 8, color: rgb(0.3, 0.3, 0.3) });
+          ctx.y -= 14;
+        }
+      }
+    }
   }
   ctx.y -= 6;
 
@@ -254,13 +327,6 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   // The PDF renders the exact same plan table (sections I–V, per-row currency
   // placement, per-currency grand totals) as the Excel plan sheet, built once
   // in reportModel.buildPlanTable — single source of truth for both exports.
-  const planTable = buildPlanTable(model);
-  const fcy = model.fcy;
-
-  const fmtAmt2 = (n: number, currency: string): string =>
-    ["LAK", "VND", "KRW", "JPY"].includes(currency)
-      ? Math.round(n).toLocaleString("en-US")
-      : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   // Columns: idx | content | budget | actual | remaining
   const colX2 = [MARGIN, MARGIN + 22, MARGIN + 275, MARGIN + 355, MARGIN + 435];
@@ -286,11 +352,12 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
 
     for (const r of section.rows) {
       const lines = wrapText(regularFont, r.content, 7, contentW);
-      const rowH = Math.max(lines.length * 9, 11);
+      const rowH = cellRowHeight(lines.length);
       ensureSpace(ctx, rowH + 2);
-      ctx.page.drawText(String(r.idx), { x: colX2[0] + 4, y: ctx.y, size: 7, font: regularFont, color: rgb(0, 0, 0) });
+      const baseY = ctx.y - CELL_ASC;
+      ctx.page.drawText(String(r.idx), { x: colX2[0] + 4, y: baseY, size: 7, font: regularFont, color: rgb(0, 0, 0) });
       lines.forEach((ln, li) => {
-        ctx.page.drawText(ln, { x: colX2[1] + 4, y: ctx.y - li * 9, size: 7, font: regularFont, color: rgb(0, 0, 0) });
+        ctx.page.drawText(ln, { x: colX2[1] + 4, y: baseY - li * CELL_LINE_H, size: 7, font: regularFont, color: rgb(0, 0, 0) });
       });
       // Mirror the Excel plan sheet exactly: currencySlot decides both the
       // displayed value and its currency (third currencies fall back to their
@@ -312,7 +379,7 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
       ];
       cells.forEach((val, i) => {
         const color = i === 2 && remaining < 0 ? rgb(0.8, 0.1, 0.1) : rgb(0, 0, 0);
-        ctx.page.drawText(val, { x: colX2[2 + i] + 4, y: ctx.y, size: 7, font: regularFont, color });
+        ctx.page.drawText(val, { x: colX2[2 + i] + 4, y: baseY, size: 7, font: regularFont, color });
       });
       ctx.y -= rowH;
       drawLine(ctx, MARGIN, ctx.y, MARGIN + COL_WIDTH, rgb(0.9, 0.9, 0.9));
@@ -381,12 +448,13 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
       const descLines = wrapText(regularFont, e.description ?? "", 7, colW3[2] - 4);
       const catLines = wrapText(regularFont, e.categoryName ?? "", 7, colW3[3] - 4);
       const remarkLines = wrapText(regularFont, e.remark ?? "", 7, colW3[8] - 4);
-      const rowH = Math.max(descLines.length, catLines.length, remarkLines.length) * 9 + 3;
+      const rowH = cellRowHeight(Math.max(descLines.length, catLines.length, remarkLines.length));
       // Pagination-aware: if this row starts a new page, redraw the column header.
       if (ctx.y - (rowH + 2) < MARGIN) {
         ensureSpace(ctx, PAGE_HEIGHT); // force page break
         drawExpenseHeader();
       }
+      const baseY = ctx.y - CELL_ASC;
       const amountCells = ["", "", ""];
       amountCells[slot.offset] = fmtAmt2(slot.value, slot.isLak ? "LAK" : slot.offset === 1 ? fcyHeader : "USD");
       const cols: string[][] = [
@@ -403,7 +471,7 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
       cols.forEach((cellLines, ci) => {
         const color = ci === 7 && e.isNoBill ? rgb(0.8, 0.4, 0) : rgb(0, 0, 0);
         cellLines.forEach((v, li) => {
-          if (v) ctx.page.drawText(v, { x: colX3[ci] + 2, y: ctx.y - li * 9, size: 7, font: regularFont, color });
+          if (v) ctx.page.drawText(v, { x: colX3[ci] + 2, y: baseY - li * CELL_LINE_H, size: 7, font: regularFont, color });
         });
       });
       ctx.y -= rowH;
@@ -579,18 +647,19 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
       totCert[slot.offset] += slot.value;
       const descLines = wrapText(regularFont, e.description ?? "", 7, colW7[1] - 4);
       const remarkLines = wrapText(regularFont, e.remark ?? "", 7, colW7[2] - 4);
-      const rowH = Math.max(descLines.length, remarkLines.length) * 9 + 3;
+      const rowH = cellRowHeight(Math.max(descLines.length, remarkLines.length));
       // Pagination-aware: if this row starts a new page, redraw the column header.
       if (ctx.y - (rowH + 2) < MARGIN) {
         ensureSpace(ctx, PAGE_HEIGHT); // force page break
         drawCertHeader();
       }
+      const baseY = ctx.y - CELL_ASC;
       const amountCells = ["", "", ""];
       amountCells[slot.offset] = fmtAmt2(slot.value, slot.isLak ? "LAK" : slot.offset === 1 ? fcyHeader : "USD");
       const cols7: string[][] = [[String(i + 1)], descLines, remarkLines, [amountCells[0]], [amountCells[1]], [amountCells[2]]];
       cols7.forEach((cellLines, ci) => {
         cellLines.forEach((v, li) => {
-          if (v) ctx.page.drawText(v, { x: colX7[ci] + 2, y: ctx.y - li * 9, size: 7, font: regularFont });
+          if (v) ctx.page.drawText(v, { x: colX7[ci] + 2, y: baseY - li * CELL_LINE_H, size: 7, font: regularFont });
         });
       });
       ctx.y -= rowH;
