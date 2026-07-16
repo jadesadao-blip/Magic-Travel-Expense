@@ -15,6 +15,8 @@ import {
   appliesPerDiemReduction,
   PER_DIEM_PRESIDENT_REDUCTION,
   isPresidentLevel,
+  normalizePerDiemName,
+  buildPerDiemRoster,
 } from "@workspace/perdiem-rules";
 import { logger } from "./logger";
 
@@ -29,52 +31,6 @@ type Participant = {
   perDiemRate?: number | null;
   isExternalGuest?: boolean | null;
 };
-
-/** Normalise a per-diem budget sub-item to its bare traveller name for matching
- * (strips the " · 70%" female-rate marker and any trailing "(...)" annotation). */
-export function normalizePerDiemName(s: string | null | undefined): string {
-  return (s ?? "")
-    .replace(/\s*·\s*70%\s*$/u, "")
-    .replace(/\s*\([^)]*\)\s*$/u, "")
-    .trim()
-    .toLowerCase();
-}
-
-/**
- * Single source of truth for the per-diem roster rule, shared by the auto
- * expense generator and report Section II so they can never disagree about
- * who gets a meal rate.
- *
- * Each named per-diem budget row (sub-item = traveller name) is one roster
- * entry. Legacy plans may carry a single unnamed per-diem row covering
- * everyone; that "everyone" fallback applies ONLY when the plan has NO named
- * rows at all — once at least one named row exists, the named rows ARE the
- * roster, so a traveller whose named row was deleted stays deleted even if a
- * stale unnamed row is still attached to the trip.
- */
-export function buildPerDiemRoster(
-  subItems: readonly (string | null | undefined)[],
-): {
-  plannedNames: Set<string>;
-  unnamedFallbackActive: boolean;
-  includes: (...names: (string | null | undefined)[]) => boolean;
-} {
-  const plannedNames = new Set<string>();
-  let hasUnnamed = false;
-  for (const s of subItems) {
-    const key = normalizePerDiemName(s);
-    if (key) plannedNames.add(key);
-    else hasUnnamed = true;
-  }
-  const unnamedFallbackActive = plannedNames.size === 0 && hasUnnamed;
-  return {
-    plannedNames,
-    unnamedFallbackActive,
-    includes: (...names) =>
-      unnamedFallbackActive ||
-      names.some((n) => plannedNames.has(normalizePerDiemName(n))),
-  };
-}
 
 export function inclusiveDays(startDate: string, endDate: string): number {
   const start = new Date(`${startDate}T00:00:00Z`);

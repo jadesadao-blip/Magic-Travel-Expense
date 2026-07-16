@@ -11,7 +11,7 @@ import {
 import { eq, asc, and, isNull, inArray } from "drizzle-orm";
 import { getCountryCode, getDestinationCurrency } from "../constants/destinations";
 import { calculatePerDiem, type Gender, type PerDiemResult } from "./perDiem";
-import { buildPerDiemRoster } from "./perDiemExpenseGenerator";
+import { buildPerDiemRoster } from "@workspace/perdiem-rules";
 import { getCompanyInfo, type CompanyInfo } from "./companySettings";
 import { attributeSpendByCategory, participantNameMap, displayExpenseDescription, toFiniteNumber, dayNumberFor } from "./tripData";
 import { isPreTripGroupExpense } from "./expenseGrouping";

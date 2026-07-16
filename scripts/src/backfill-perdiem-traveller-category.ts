@@ -5,10 +5,8 @@ import {
   dailyExpensesTable,
   tripsTable,
 } from "@workspace/db";
-import {
-  normalizePerDiemName,
-  PER_DIEM_REMARK,
-} from "@workspace/api-server/src/lib/perDiemExpenseGenerator";
+import { normalizePerDiemName } from "@workspace/perdiem-rules";
+import { PER_DIEM_REMARK } from "@workspace/api-server/src/lib/perDiemExpenseGenerator";
 import { participantNameMap } from "@workspace/api-server/src/lib/tripData";
 
 /**

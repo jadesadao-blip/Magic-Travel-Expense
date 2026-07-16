@@ -48,6 +48,61 @@ export function isFemaleParticipant(
   return /^\s*(ms|mrs|miss)\b\.?/i.test(name ?? "");
 }
 
+/**
+ * Strip the per-diem row-label markers from a traveller name: the " · 70%"
+ * female/president-reduction suffix and any trailing "(...)" annotation.
+ * Preserves case — use this when you need the display name back.
+ */
+export function stripPerDiemNameMarkers(s: string | null | undefined): string {
+  return (s ?? "")
+    .replace(/\s*·\s*70%\s*$/u, "")
+    .replace(/\s*\([^)]*\)\s*$/u, "")
+    .trim();
+}
+
+/** Normalise a per-diem budget sub-item / traveller name to its bare
+ * lower-cased matching key (see stripPerDiemNameMarkers). The ONLY
+ * normalization used for per-diem name matching anywhere in the project. */
+export function normalizePerDiemName(s: string | null | undefined): string {
+  return stripPerDiemNameMarkers(s).toLowerCase();
+}
+
+/**
+ * Single source of truth for the per-diem roster rule, shared by the auto
+ * expense generator, report Section II, and any other per-diem name matching,
+ * so they can never disagree about who gets a meal rate.
+ *
+ * Each named per-diem budget row (sub-item = traveller name) is one roster
+ * entry. Legacy plans may carry a single unnamed per-diem row covering
+ * everyone; that "everyone" fallback applies ONLY when the plan has NO named
+ * rows at all — once at least one named row exists, the named rows ARE the
+ * roster, so a traveller whose named row was deleted stays deleted even if a
+ * stale unnamed row is still attached to the trip.
+ */
+export function buildPerDiemRoster(
+  subItems: readonly (string | null | undefined)[],
+): {
+  plannedNames: Set<string>;
+  unnamedFallbackActive: boolean;
+  includes: (...names: (string | null | undefined)[]) => boolean;
+} {
+  const plannedNames = new Set<string>();
+  let hasUnnamed = false;
+  for (const s of subItems) {
+    const key = normalizePerDiemName(s);
+    if (key) plannedNames.add(key);
+    else hasUnnamed = true;
+  }
+  const unnamedFallbackActive = plannedNames.size === 0 && hasUnnamed;
+  return {
+    plannedNames,
+    unnamedFallbackActive,
+    includes: (...names) =>
+      unnamedFallbackActive ||
+      names.some((n) => plannedNames.has(normalizePerDiemName(n))),
+  };
+}
+
 export interface PerDiemReductionInput {
   tripType: PerDiemTripType;
   /** Whether an L8 president is present on the trip. */

@@ -29,6 +29,7 @@
     "@workspace/api-server": "workspace:*",
     "@workspace/db": "workspace:*",
     "@workspace/external": "workspace:*",
+    "@workspace/perdiem-rules": "workspace:*",
     "drizzle-orm": "catalog:"
   },
   "devDependencies": {

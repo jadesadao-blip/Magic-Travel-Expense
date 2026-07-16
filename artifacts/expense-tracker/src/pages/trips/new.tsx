@@ -66,6 +66,7 @@ import {
   isPresidentLevel,
   isFemaleParticipant,
   appliesPerDiemReduction,
+  stripPerDiemNameMarkers,
 } from "@workspace/perdiem-rules";
 
 export type OverseasAllowanceRow = { id: number; country: string; level: number; mealRate: number };
@@ -807,7 +808,9 @@ export default function TripNew() {
   // fallback for legacy rows loaded in edit mode, which carry fresh UUIDs.
   const deletedAutoKeysRef = useRef<Map<string, Set<string>>>(new Map());
 
-  const stripAutoRowSuffix = (d: string) => d.replace(/\s*·\s*70%\s*$/u, "").trim();
+  // Shared with the server-side per-diem name matcher so the deleted-row
+  // marker keys can never drift from how the API matches traveller names.
+  const stripAutoRowSuffix = stripPerDiemNameMarkers;
 
   /** Participant id for a stable auto-row id (`${pid}-auto`), else null. */
   const pidFromRowId = (id: string): string | null =>

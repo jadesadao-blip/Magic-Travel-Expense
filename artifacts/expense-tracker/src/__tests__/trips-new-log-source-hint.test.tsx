@@ -214,12 +214,19 @@ vi.mock("@dnd-kit/modifiers", () => ({
   restrictToWindowEdges: vi.fn(),
 }));
 
-vi.mock("@workspace/perdiem-rules", () => ({
-  PER_DIEM_PRESIDENT_REDUCTION: 0.7,
-  isPresidentLevel: () => false,
-  isFemaleParticipant: () => false,
-  appliesPerDiemReduction: () => false,
-}));
+vi.mock("@workspace/perdiem-rules", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@workspace/perdiem-rules")>();
+  return {
+    PER_DIEM_PRESIDENT_REDUCTION: 0.7,
+    isPresidentLevel: () => false,
+    isFemaleParticipant: () => false,
+    appliesPerDiemReduction: () => false,
+    // Real implementation: the whole point of the shared lib is that no test
+    // or app code carries its own copy of the name-marker regex.
+    stripPerDiemNameMarkers: actual.stripPerDiemNameMarkers,
+  };
+});
 
 vi.mock("@/pages/trips/BudgetCategoryBlock", () => ({
   default: () => <div data-testid="budget-block" />,

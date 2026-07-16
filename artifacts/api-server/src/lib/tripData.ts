@@ -13,6 +13,7 @@ import { isAdvanceCashCategory } from "./advanceCash";
 import { isExpenseDateOutsideRange } from "./dateValidation";
 import { logger } from "./logger";
 import { isOverBudget } from "@workspace/budget";
+import { normalizePerDiemName } from "@workspace/perdiem-rules";
 
 type ExchangeRates = { currency: string; rate: number }[];
 
@@ -133,15 +134,12 @@ export type SpendAttributionCategory = {
  * Bare name used to match a participant against a budget-row sub-item: drops the
  * per-diem " · 70%" marker and any trailing "(...)" annotation, trims, lowercases.
  * Exported so budget-row creation (which stamps participant_user_id) and
- * read-time attribution share one normalization.
+ * read-time attribution share one normalization. This is the SAME normalization
+ * as the shared per-diem name matcher — do not re-implement it here.
  */
-export function normalizeParticipantName(s: string): string {
-  return s
-    .replace(/\s*·\s*70%\s*$/u, "")
-    .replace(/\s*\([^)]*\)\s*$/u, "")
-    .trim()
-    .toLowerCase();
-}
+export const normalizeParticipantName: (
+  s: string | null | undefined,
+) => string = normalizePerDiemName;
 
 /**
  * Build a resolver mapping a budget-row sub-item name to the owning

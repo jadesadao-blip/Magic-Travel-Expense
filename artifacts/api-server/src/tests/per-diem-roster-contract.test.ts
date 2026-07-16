@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { buildPerDiemRoster } from "../lib/perDiemExpenseGenerator";
+import { buildPerDiemRoster } from "@workspace/perdiem-rules";
 
 describe("buildPerDiemRoster (shared generator/report roster rule)", () => {
   it("named rows are the roster: unnamed fallback stays OFF when any named row exists", () => {
