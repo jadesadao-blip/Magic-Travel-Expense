@@ -16,12 +16,15 @@ import { lakInWords } from "./laoNumber";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-// Noto Sans Lao supports both Latin and Lao Unicode characters, replacing
-// Helvetica (Latin-1 only) for all regular-weight text rendering.
-const NOTO_SANS_LAO_PATH = path.join(__dirname, "../fonts/NotoSansLao-VF.ttf");
+// Phetsarath OT (official Lao government font) merged with the Latin glyph set
+// of Noto Sans so it covers both Basic Latin AND the full Lao Unicode block —
+// reports mix Lao text with English labels, digits and dashes, and the stock
+// Phetsarath OT ships with NO Latin letters (tofu). Never swap in a raw
+// Phetsarath file without verifying Latin coverage first.
+const LAO_FONT_PATH = path.join(__dirname, "../fonts/PhetsarathOT-Regular.ttf");
 // Static bold weight — used for all bold text (headings, labels, totals) so
 // Lao text renders truly bold instead of falling back to regular weight.
-const NOTO_SANS_LAO_BOLD_PATH = path.join(__dirname, "../fonts/NotoSansLao-Bold.ttf");
+const LAO_FONT_BOLD_PATH = path.join(__dirname, "../fonts/PhetsarathOT-Bold.ttf");
 
 function fmt(n: number): string {
   return n.toLocaleString("en-US", { maximumFractionDigits: 0 });
@@ -58,7 +61,7 @@ function ensureSpace(ctx: DrawCtx, needed: number): void {
   }
 }
 
-// Both embedded fonts (Noto Sans Lao regular + bold) cover Basic Latin AND the
+// Both embedded fonts (Phetsarath OT regular + bold) cover Basic Latin AND the
 // Lao Unicode block, so bold Lao headings/labels render truly bold and no
 // WinAnsi fallback is needed. (Previously bold text used HelveticaBold, which
 // throws on Lao code points and forced a regular-weight fallback.)
@@ -154,16 +157,16 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   // fontkit must be registered before embedding any custom (non-standard) font.
   doc.registerFontkit(fontkit);
 
-  // Embed Noto Sans Lao (variable font) for all regular-weight text.
-  // It covers Basic Latin + the Lao Unicode block so Lao trip names,
-  // destinations, descriptions, category names and remarks all render correctly.
-  const notoFontBytes = fs.readFileSync(NOTO_SANS_LAO_PATH);
-  const regularFont = await doc.embedFont(notoFontBytes, { subset: true });
-  // Noto Sans Lao Bold (static weight) covers Latin + Lao, so bold headings,
-  // labels and totals render truly bold for both scripts (HelveticaBold is
-  // WinAnsi-only and would throw on Lao code points).
-  const notoBoldBytes = fs.readFileSync(NOTO_SANS_LAO_BOLD_PATH);
-  const boldFont = await doc.embedFont(notoBoldBytes, { subset: true });
+  // Embed Phetsarath OT for all regular-weight text. It covers Basic Latin +
+  // the Lao Unicode block so Lao trip names, destinations, descriptions,
+  // category names and remarks all render correctly.
+  const laoFontBytes = fs.readFileSync(LAO_FONT_PATH);
+  const regularFont = await doc.embedFont(laoFontBytes, { subset: true });
+  // Phetsarath OT Bold covers Latin + Lao, so bold headings, labels and totals
+  // render truly bold for both scripts (HelveticaBold is WinAnsi-only and
+  // would throw on Lao code points).
+  const laoBoldBytes = fs.readFileSync(LAO_FONT_BOLD_PATH);
+  const boldFont = await doc.embedFont(laoBoldBytes, { subset: true });
 
   const firstPage = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
   const pages: PDFPage[] = [firstPage];
@@ -753,9 +756,9 @@ export async function buildBatchPdf(
 
   const merged = await PDFDocument.create();
   merged.registerFontkit(fontkit);
-  const notoFontBytes = fs.readFileSync(NOTO_SANS_LAO_PATH);
-  const coverFont = await merged.embedFont(notoFontBytes, { subset: true });
-  const coverBoldBytes = fs.readFileSync(NOTO_SANS_LAO_BOLD_PATH);
+  const coverFontBytes = fs.readFileSync(LAO_FONT_PATH);
+  const coverFont = await merged.embedFont(coverFontBytes, { subset: true });
+  const coverBoldBytes = fs.readFileSync(LAO_FONT_BOLD_PATH);
   const coverBoldFont = await merged.embedFont(coverBoldBytes, { subset: true });
 
   // ── Cover page ──────────────────────────────────────────────────────────────

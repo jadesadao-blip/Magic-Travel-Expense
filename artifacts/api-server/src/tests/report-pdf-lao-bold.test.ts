@@ -163,11 +163,11 @@ vi.mock("../lib/receiptImages", () => ({
 }));
 
 // NOTE: pdf-lib and @pdf-lib/fontkit are intentionally NOT mocked here so the
-// real font encoders are exercised. `fs` is mocked only to serve the REAL Noto
-// Sans Lao font bytes (which live at artifacts/api-server/fonts/, resolved via
-// ../fonts from the bundled dist/ at runtime — not present under src/). Each
-// .ttf request is served by basename so the regular VF and the static Bold
-// files stay distinct.
+// real font encoders are exercised. `fs` is mocked only to serve the REAL
+// Phetsarath OT font bytes (which live at artifacts/api-server/fonts/,
+// resolved via ../fonts from the bundled dist/ at runtime — not present under
+// src/). Each .ttf request is served by basename so the Regular and Bold files
+// stay distinct.
 vi.mock("fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("fs")>();
   const path = await import("path");
@@ -187,7 +187,7 @@ import { buildTripPdf } from "../lib/reportPdf";
 import zlib from "zlib";
 
 // Extracts all /BaseFont names from the PDF, inflating FlateDecode object
-// streams so subset font names (e.g. "NotoSansLao-Bold-1234") are visible.
+// streams so subset font names (e.g. "PhetsarathOT-Bold-1234") are visible.
 function extractBaseFonts(bytes: Uint8Array): string[] {
   const buf = Buffer.from(bytes);
   const s = buf.toString("latin1");
@@ -227,12 +227,12 @@ describe("buildTripPdf — Lao text in bold reserve label (WinAnsi regression)",
     expect(bytes.length).toBeGreaterThan(0);
   });
 
-  it("embeds Noto Sans Lao Bold so bold Lao labels render truly bold (no Helvetica)", async () => {
+  it("embeds Phetsarath OT Bold so bold Lao labels render truly bold (no Helvetica)", async () => {
     state.remainingLak = 500000; // Lao bold label "ສົ່ງຄືນ (LAK)" is drawn
     const bytes = await buildTripPdf(1);
     const fonts = extractBaseFonts(bytes);
-    expect(fonts.some((f) => f.includes("NotoSansLao-Bold"))).toBe(true);
-    expect(fonts.some((f) => f.includes("NotoSansLao-Regular"))).toBe(true);
+    expect(fonts.some((f) => f.includes("PhetsarathOT-Bold"))).toBe(true);
+    expect(fonts.some((f) => f.includes("PhetsarathOT-Regular"))).toBe(true);
     expect(fonts.some((f) => f.includes("Helvetica"))).toBe(false);
   });
 });

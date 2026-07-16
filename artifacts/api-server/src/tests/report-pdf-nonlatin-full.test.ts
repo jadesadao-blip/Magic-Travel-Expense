@@ -16,7 +16,7 @@
  * buildTripPdf and buildBatchPdf resolve without throwing.
  *
  * Like report-pdf-lao-bold.test.ts, this uses the REAL pdf-lib,
- * @pdf-lib/fontkit and the real embedded Noto Sans Lao font file so the
+ * @pdf-lib/fontkit and the real embedded Phetsarath OT font file so the
  * WinAnsi encoder is actually exercised. Only the data sources (DB, tripData,
  * reportModel) are mocked; `fs` is mocked only to serve the real font bytes.
  */
@@ -374,21 +374,22 @@ vi.mock("../lib/receiptImages", () => ({
 }));
 
 // NOTE: pdf-lib and @pdf-lib/fontkit are intentionally NOT mocked here so the
-// real WinAnsi encoder is exercised. `fs` is mocked only to serve the REAL Noto
-// Sans Lao font bytes (which live at artifacts/api-server/fonts/, resolved via
-// ../fonts from the bundled dist/ at runtime — not present under src/).
+// real WinAnsi encoder is exercised. `fs` is mocked only to serve the REAL
+// Phetsarath OT font bytes (which live at artifacts/api-server/fonts/,
+// resolved via ../fonts from the bundled dist/ at runtime — not present under
+// src/). Each .ttf request is served by basename so Regular and Bold stay
+// distinct.
 vi.mock("fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("fs")>();
   const path = await import("path");
   const url = await import("url");
-  const fontPath = path.join(
+  const fontsDir = path.join(
     path.dirname(url.fileURLToPath(import.meta.url)),
-    "../../fonts/NotoSansLao-VF.ttf",
+    "../../fonts",
   );
-  const fontBytes = actual.readFileSync(fontPath);
   const readFileSync = (p: unknown, ...rest: unknown[]) =>
     typeof p === "string" && p.endsWith(".ttf")
-      ? fontBytes
+      ? actual.readFileSync(path.join(fontsDir, path.basename(p)))
       : (actual.readFileSync as any)(p, ...rest);
   return { ...actual, default: { ...actual, readFileSync }, readFileSync };
 });

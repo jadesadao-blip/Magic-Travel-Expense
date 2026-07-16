@@ -172,23 +172,25 @@ vi.mock("drizzle-orm", async (importOriginal) => {
 });
 
 // ---------------------------------------------------------------------------
-// Mock: fs — redirect the Noto Sans Lao font read to its real on-disk location.
+// Mock: fs — redirect the Phetsarath OT font reads to their real on-disk
+// location.
 //
-// reportPdf.ts resolves the font as `<dir>/../fonts/NotoSansLao-VF.ttf`, which
-// points at src/fonts when running from source. The font actually lives at the
-// package root (fonts/). Redirect only that read; every other read (pdf-lib,
-// fontkit, etc.) hits the real fs so genuine PDFs are produced.
+// reportPdf.ts resolves the fonts as `<dir>/../fonts/PhetsarathOT-*.ttf`, which
+// points at src/fonts when running from source. The fonts actually live at the
+// package root (fonts/). Redirect only those reads (by basename, so Regular and
+// Bold stay distinct); every other read (pdf-lib, fontkit, etc.) hits the real
+// fs so genuine PDFs are produced.
 // ---------------------------------------------------------------------------
 
 vi.mock("fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("fs")>();
   const path = await import("path");
-  const realFont = path.join(process.cwd(), "fonts", "NotoSansLao-VF.ttf");
+  const fontsDir = path.join(process.cwd(), "fonts");
   const wrapped = {
     ...actual,
     readFileSync: (p: unknown, ...rest: unknown[]) =>
-      typeof p === "string" && p.includes("NotoSansLao")
-        ? (actual.readFileSync as (...a: unknown[]) => unknown)(realFont)
+      typeof p === "string" && p.endsWith(".ttf")
+        ? (actual.readFileSync as (...a: unknown[]) => unknown)(path.join(fontsDir, path.basename(p)))
         : (actual.readFileSync as (...a: unknown[]) => unknown)(p, ...rest),
   };
   return { ...wrapped, default: wrapped };

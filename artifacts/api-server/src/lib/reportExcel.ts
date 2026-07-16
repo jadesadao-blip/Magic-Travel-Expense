@@ -24,10 +24,10 @@ export interface BatchExcelFilters {
 
 // Lao-capable font named on every styled (bold/italic/colored) cell so Lao
 // headings and labels keep true bold emphasis in spreadsheet viewers, matching
-// the PDF export's embedded Noto Sans Lao Bold. Noto Sans Lao also covers
-// Basic Latin, so English text renders unchanged. Viewers without the font
-// installed substitute a Lao-capable fallback while preserving the bold flag.
-const LAO_FONT = "Noto Sans Lao";
+// the PDF export's embedded Phetsarath OT Bold. Phetsarath OT is the standard
+// Lao government font; viewers without it installed substitute a Lao-capable
+// fallback while preserving the bold flag, so text degrades gracefully.
+const LAO_FONT = "Phetsarath OT";
 
 function fmt(n: number | null | undefined): number {
   return Math.round((n ?? 0) * 100) / 100;

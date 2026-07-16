@@ -318,7 +318,7 @@ describe("buildTripExcel — AIDC plan / certificate sheets", () => {
           if (f && (f.bold || f.italic)) {
             styledCells++;
             expect(f.name, `${sheetName} row ${row.number} cell ${cell.address}`).toBe(
-              "Noto Sans Lao",
+              "Phetsarath OT",
             );
           }
         });
