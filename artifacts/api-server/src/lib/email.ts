@@ -98,7 +98,7 @@ function buttonHtml(url: string, label: string): string {
 function wrap(bodyLao: string, url: string, buttonLabel: string): string {
   return `<!DOCTYPE html>
 <html lang="lo">
-  <body style="margin:0;padding:24px;background:#f8fafc;font-family:'Noto Sans Lao',Arial,sans-serif;color:#0f172a">
+  <body style="margin:0;padding:24px;background:#f8fafc;font-family:'Phetsarath OT','Noto Sans Lao',Arial,sans-serif;color:#0f172a">
     <div style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:12px;padding:28px;border:1px solid #e2e8f0">
       <p style="font-size:15px;line-height:1.7;margin:0 0 8px">${bodyLao}</p>
       ${buttonHtml(url, buttonLabel)}
