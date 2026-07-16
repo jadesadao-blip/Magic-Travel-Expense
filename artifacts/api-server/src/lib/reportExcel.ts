@@ -311,6 +311,60 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
   titleRow.getCell(1).font = { name: LAO_FONT, bold: true, size: 13 };
   ws.addRow([]);
 
+  // Plan table is built early because the summary block reuses its per-currency
+  // grand totals (single source of truth shared with the PDF's Section 1).
+  const planTable = buildPlanTable(model);
+
+  // ── Trip summary: per-currency budget/spent/remaining ───────────────────────
+  // Same figures and same layout rules as the PDF's Section 1: one block per
+  // currency the trip was actually disbursed in (from the shared plan-table
+  // totals). Non-LAK blocks carry a kip-equivalent line via model.convert.toLak;
+  // kip-only trips keep the plain LAK layout with no equivalence line.
+  {
+    const t9 = planTable.totals;
+    const fcyLbl = fcy && fcy !== "LAK" && fcy !== "USD" ? fcy : "";
+    const currencyBlocks: { cur: string; b: number; a: number; r: number }[] = [];
+    if (t9[0] !== 0 || t9[3] !== 0 || t9[6] !== 0)
+      currencyBlocks.push({ cur: "LAK", b: t9[0], a: t9[3], r: t9[6] });
+    if (fcyLbl && (t9[1] !== 0 || t9[4] !== 0 || t9[7] !== 0))
+      currencyBlocks.push({ cur: fcyLbl, b: t9[1], a: t9[4], r: t9[7] });
+    if (t9[2] !== 0 || t9[5] !== 0 || t9[8] !== 0)
+      currencyBlocks.push({ cur: "USD", b: t9[2], a: t9[5], r: t9[8] });
+
+    const summaryHeader = ws.addRow(["ສະຫຼຸບການເດີນທາງ"]);
+    ws.mergeCells(summaryHeader.number, 1, summaryHeader.number, LAST_COL);
+    summaryHeader.getCell(1).font = { name: LAO_FONT, bold: true };
+
+    const summaryRow = (label: string, value: number, isLak: boolean): void => {
+      const row = ws.addRow(["", label, isLak ? Math.round(value) : fmt(value)]);
+      row.getCell(2).font = { name: LAO_FONT, bold: true };
+      row.getCell(3).numFmt = isLak ? LAK_FMT : FCY_FMT;
+    };
+
+    const nonLak = currencyBlocks.filter((c) => c.cur !== "LAK");
+    if (nonLak.length === 0) {
+      // Kip-only trip: plain LAK summary, no redundant equivalence lines.
+      summaryRow("ງົບປະມານລວມ (ກີບ)", model.totals.budgetLak, true);
+      summaryRow("ໃຊ້ຈ່າຍລວມ (ກີບ)", model.totals.actualLak, true);
+      summaryRow("ຍັງເຫຼືອ (ກີບ)", model.totals.budgetLak - model.totals.actualLak, true);
+    } else {
+      for (const c of currencyBlocks) {
+        const isLak = c.cur === "LAK";
+        summaryRow(`ງົບປະມານລວມ (${c.cur})`, c.b, isLak);
+        summaryRow(`ໃຊ້ຈ່າຍລວມ (${c.cur})`, c.a, isLak);
+        summaryRow(`ຍັງເຫຼືອ (${c.cur})`, c.r, isLak);
+        if (!isLak) {
+          // Kip equivalent using the trip's configured rate for this currency.
+          const eq = `ທຽບເທົ່າກີບ (${c.cur}): ງົບປະມານ ${Math.round(model.convert.toLak(c.b, c.cur)).toLocaleString("en-US")} ກີບ  |  ໃຊ້ຈ່າຍ ${Math.round(model.convert.toLak(c.a, c.cur)).toLocaleString("en-US")} ກີບ  |  ຍັງເຫຼືອ ${Math.round(model.convert.toLak(c.r, c.cur)).toLocaleString("en-US")} ກີບ`;
+          const eqRow = ws.addRow(["", eq]);
+          ws.mergeCells(eqRow.number, 2, eqRow.number, LAST_COL);
+          eqRow.getCell(2).font = { name: LAO_FONT, italic: true, color: { argb: "FF4D4D4D" } };
+        }
+      }
+    }
+    ws.addRow([]);
+  }
+
   // ── Two-row table header ────────────────────────────────────────────────────
   const top = ws.addRow(["ລ/ດ", "ເນື້ອໃນ", "ມູນຄ່າງົບປະມານ", "", "", "ມູນຄ່າຈ່າຍຕົວຈິງ", "", "", "ມູນຄ່າຍັງເຫຼືອ", "", "", "ໝາຍເຫດ"]);
   const sub = ws.addRow(["", "", "LAK", fcy, "USD", "LAK", fcy, "USD", "LAK", fcy, "USD", ""]);
@@ -366,7 +420,6 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
     row.getCell(2).font = { name: LAO_FONT, bold: true };
   };
 
-  const planTable = buildPlanTable(model);
   const tot = planTable.totals;
 
   for (const section of planTable.sections) {

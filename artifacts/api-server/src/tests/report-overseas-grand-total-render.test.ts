@@ -225,6 +225,15 @@ describe("buildTripExcel — grand-total row reconciliation", () => {
     expect(totalRow).not.toBeNull();
     const totalRowNumber = totalRow!.number;
 
+    // Locate the plan-table header row ("ລ/ດ" in col 1) so the per-currency trip
+    // summary block above it (which also carries numbers in column 3) is not
+    // mistaken for section data rows.
+    let headerRowNumber = 0;
+    ws.eachRow((row) => {
+      if (!headerRowNumber && String(row.getCell(1).value ?? "") === "ລ/ດ") headerRowNumber = row.number;
+    });
+    expect(headerRowNumber).toBeGreaterThan(0);
+
     // Each data row now records its amount in ONLY the currency sub-column it was
     // paid in, so the grand-total must reconcile per column. Sum every emitted
     // section data row across all nine currency cells (budget 3-5, actual 6-8,
@@ -236,7 +245,7 @@ describe("buildTripExcel — grand-total row reconciliation", () => {
     for (const c of COLS) sums[c] = 0;
     let dataRowCount = 0;
     ws.eachRow((row) => {
-      if (row.number >= totalRowNumber) return;
+      if (row.number <= headerRowNumber || row.number >= totalRowNumber) return;
       const isData = [3, 4, 5].some((c) => typeof row.getCell(c).value === "number");
       if (!isData) return;
       dataRowCount += 1;
