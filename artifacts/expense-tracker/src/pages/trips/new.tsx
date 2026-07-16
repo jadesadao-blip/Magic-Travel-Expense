@@ -907,28 +907,44 @@ export default function TripNew() {
   const usedCategories = blocks.map((b) => b.categoryName);
   const availableToAdd = categoryNames.filter((n) => !usedCategories.includes(n));
 
-  function addBlock() {
-    const firstFree = availableToAdd[0] ?? "";
-    if (firstFree === ACCOMMODATION_CATEGORY) {
-      // Accommodation auto-assigns rooms from the participants (L7/L8 private,
-      // L1-L6 shared by gender). User can still override afterwards.
+  /**
+   * Build a fresh block for the given category, mirroring the auto-population
+   * rules: accommodation auto-assigns rooms (L7/L8 private, L1-L6 shared by
+   * gender), person-auto categories get per-participant rows, everything else
+   * starts with a single blank row.
+   */
+  function makeBlockForCategory(categoryName: string): CategoryBlock {
+    if (categoryName === ACCOMMODATION_CATEGORY) {
       const tripNights = computeTripNights(startDate, endDate);
       const autoRooms = autoAssignRooms(participants, tripNights, destType);
-      setBlocks((prev) => [
-        ...prev,
-        { id: crypto.randomUUID(), categoryName: firstFree, subItems: autoRooms },
-      ]);
-    } else if (isPersonAutoCategory(firstFree) && participants.length > 0) {
-      const tripDays = computeTripDays(startDate, endDate);
-      const autoSubItems = getAutoSubItems(firstFree, participants, tripDays, destType, selectedDest, overseasAllowances);
-      setBlocks((prev) => [
-        ...prev,
-        { id: crypto.randomUUID(), categoryName: firstFree, subItems: autoSubItems },
-      ]);
-    } else {
-      setBlocks((prev) => [...prev, emptyBlock(firstFree)]);
+      return { id: crypto.randomUUID(), categoryName, subItems: autoRooms };
     }
+    if (isPersonAutoCategory(categoryName) && participants.length > 0) {
+      const tripDays = computeTripDays(startDate, endDate);
+      const autoSubItems = getAutoSubItems(categoryName, participants, tripDays, destType, selectedDest, overseasAllowances);
+      return { id: crypto.randomUUID(), categoryName, subItems: autoSubItems };
+    }
+    return emptyBlock(categoryName);
   }
+
+  function addBlock() {
+    const firstFree = availableToAdd[0] ?? "";
+    setBlocks((prev) => [...prev, makeBlockForCategory(firstFree)]);
+  }
+
+  // ── Default seeding: on a fresh create, show ALL master categories ──────
+  // The user removes the ones they don't need (and can re-add via the
+  // "add category" button). Runs exactly once, only when nothing else
+  // (edit mode, sessionStorage prefill, template) populated the blocks.
+  const defaultBlocksSeededRef = useRef(false);
+  useEffect(() => {
+    if (defaultBlocksSeededRef.current) return;
+    if (!prefillApplied || catsLoading || categoryNames.length === 0) return;
+    defaultBlocksSeededRef.current = true;
+    if (editTripId || blocks.length > 0) return; // prefill/edit already filled them
+    setBlocks(categoryNames.map((name) => makeBlockForCategory(name)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefillApplied, catsLoading, categoryNames, editTripId, blocks.length]);
 
   // Switch the trip between domestic and international. Accommodation behaves
   // differently per destination, so reset its room amounts on a switch:
@@ -1037,7 +1053,16 @@ export default function TripNew() {
       });
       return;
     }
-    if (blocks.length > 0) {
+    // Blocks are pre-seeded with every master category on a fresh create, so
+    // fully-empty blocks (no description AND no amount) are silently dropped
+    // at submit time. Only require an amount when the user actually typed
+    // something into a sub-item — same rule the flatten below uses.
+    const hasAnyContent = blocks.some((block) =>
+      block.subItems.some(
+        (item) => item.description.trim() || parseCurrencyInput(item.rawAmount) > 0,
+      ),
+    );
+    if (hasAnyContent) {
       const hasAnyAmount = blocks.some((block) =>
         block.subItems.some((item) => parseCurrencyInput(item.rawAmount) > 0),
       );

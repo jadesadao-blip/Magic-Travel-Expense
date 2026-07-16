@@ -37,11 +37,13 @@ vi.mock("wouter", () => ({
   useLocation: () => ["/trips/new", vi.fn()],
 }));
 
+const { createTripMutate } = vi.hoisted(() => ({ createTripMutate: vi.fn() }));
+
 vi.mock("@workspace/api-client-react", async () => {
   const actual = await import("@workspace/api-client-react");
   return {
     ...actual,
-    useCreateTrip: () => ({ mutate: vi.fn(), isPending: false }),
+    useCreateTrip: () => ({ mutate: createTripMutate, isPending: false }),
     useUpdateTrip: () => ({ mutate: vi.fn(), isPending: false }),
     useListMasterCategories: () => ({
       data: [{ name: "ຄ່າທີ່ພັກ" }, { name: "ອັດຕາກິນຂອງພະນັກງານ" }, { name: "ຄ່າອື່ນໆ" }],
@@ -97,6 +99,8 @@ function jsonRes(data: unknown) {
 }
 
 beforeEach(() => {
+  sessionStorage.clear();
+  createTripMutate.mockClear();
   global.fetch = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url.includes("/api/users/list")) return jsonRes(EMPLOYEES);
@@ -141,9 +145,32 @@ async function addEmployee(idx: number, employeeId: number, name: string) {
   await userEvent.selectOptions(select, String(employeeId));
 }
 
-/** Click "ເພີ່ມໝວດໝູ່" — adds the first still-available category block. */
-async function addNextBlock() {
-  await userEvent.click(screen.getByRole("button", { name: "ເພີ່ມໝວດໝູ່" }));
+// ── Seeded-block helpers ────────────────────────────────────────────────
+// The create form now pre-seeds one block per master category (3 in the
+// mock: accommodation, per-diem, generic "ຄ່າອື່ນໆ"), so tests wait for the
+// seed and DELETE the blocks they don't want instead of adding blocks.
+
+const deleteBlockButtons = () =>
+  screen.getAllByRole("button", { name: "ລຶບໝວດໝູ່" });
+
+/** Wait until the 3 seeded category blocks are on screen. */
+async function waitForSeededBlocks() {
+  await waitFor(() => expect(deleteBlockButtons()).toHaveLength(3));
+}
+
+/**
+ * Drop the generic "ຄ່າອື່ນໆ" block (index 2) so `subitem-row-*` testids are
+ * unique to the per-diem block.
+ */
+async function dropGenericBlock() {
+  await waitForSeededBlocks();
+  await userEvent.click(deleteBlockButtons()[2]);
+}
+
+/** Keep only the accommodation block (drop generic + per-diem). */
+async function keepAccommodationOnly() {
+  await dropGenericBlock();
+  await userEvent.click(deleteBlockButtons()[1]);
 }
 
 /** Change block `idx`'s category via its category selector (Radix Select). */
@@ -183,8 +210,7 @@ describe("TripNew recompute effect — rooms & per-diem follow the participant s
     await setDates("10/06/2026", "12/06/2026"); // 2 nights, 3 days
 
     await addEmployee(0, 1, "Somchai");
-    await addNextBlock(); // ຄ່າທີ່ພັກ (accommodation)
-    await addNextBlock(); // ອັດຕາກິນຂອງພະນັກງານ (per-diem)
+    await dropGenericBlock(); // keep accommodation + per-diem only
 
     await waitFor(() => expect(roomRows()).toHaveLength(1));
     expect(subitemRows()).toHaveLength(1);
@@ -199,8 +225,7 @@ describe("TripNew recompute effect — rooms & per-diem follow the participant s
     await setDates("10/06/2026", "12/06/2026"); // 2 nights, 3 days
 
     await addEmployee(0, 1, "Somchai");
-    await addNextBlock();
-    await addNextBlock();
+    await dropGenericBlock(); // keep accommodation + per-diem only
     await waitFor(() => expect(roomRows()).toHaveLength(1));
 
     // Add the president — set changes → effect re-runs autoAssignRooms + per-diem.
@@ -223,8 +248,7 @@ describe("TripNew recompute effect — rooms & per-diem follow the participant s
     await setDates("10/06/2026", "12/06/2026");
 
     await addEmployee(0, 1, "Somchai");
-    await addNextBlock();
-    await addNextBlock();
+    await dropGenericBlock(); // keep accommodation + per-diem only
     await addEmployee(1, 3, "Director");
     await waitFor(() => expect(roomRows()).toHaveLength(2));
 
@@ -244,8 +268,7 @@ describe("TripNew recompute effect — amounts follow the trip dates", () => {
     await setDates("10/06/2026", "12/06/2026"); // 2 nights, 3 days
 
     await addEmployee(0, 1, "Somchai");
-    await addNextBlock();
-    await addNextBlock();
+    await dropGenericBlock(); // keep accommodation + per-diem only
     await waitFor(() =>
       expect(screen.getByTestId("room-amount-0")).toHaveValue("400,000.00"),
     );
@@ -268,7 +291,7 @@ describe("TripNew recompute effect — stability (no churn, manual amounts kept)
     await setDates("10/06/2026", "12/06/2026"); // 2 nights
 
     await addEmployee(0, 1, "Somchai");
-    await addNextBlock();
+    await waitForSeededBlocks(); // blocks pre-seeded; rooms auto-fill
     await waitFor(() => expect(roomRows()).toHaveLength(1));
 
     const idBefore = screen.getByTestId("room-row-0").getAttribute("data-room-id");
@@ -291,7 +314,7 @@ describe("TripNew recompute effect — stability (no churn, manual amounts kept)
     await setDates("10/06/2026", "12/06/2026");
 
     await addEmployee(0, 4, "NoRate"); // accommodationRate 0
-    await addNextBlock();
+    await waitForSeededBlocks(); // blocks pre-seeded; rooms auto-fill
     await waitFor(() => expect(roomRows()).toHaveLength(1));
 
     // No rate → auto amount is blank; enter one by hand.
@@ -324,8 +347,7 @@ describe("TripNew recompute effect — stability (no churn, manual amounts kept)
     await userEvent.tab();
 
     // Per-diem block: guest row is editable (autoCalc:false), blank by default.
-    await addNextBlock(); // accommodation
-    await addNextBlock(); // per-diem
+    await dropGenericBlock(); // keep accommodation + per-diem only
     await waitFor(() => expect(subitemRows()).toHaveLength(1));
 
     const amount = screen.getByTestId("subitem-amount-0");
@@ -351,7 +373,7 @@ describe("TripNew updateBlock — switching a category clears stale sub-items", 
     await setDates("10/06/2026", "12/06/2026"); // 2 nights, 3 days
 
     await addEmployee(0, 1, "Somchai");
-    await addNextBlock(); // ຄ່າທີ່ພັກ (accommodation) — first available
+    await keepAccommodationOnly(); // ຄ່າທີ່ພັກ only
 
     // Accommodation block auto-assigns a room; no per-diem rows yet.
     await waitFor(() => expect(roomRows()).toHaveLength(1));
@@ -373,7 +395,7 @@ describe("TripNew updateBlock — switching a category clears stale sub-items", 
     await setDates("10/06/2026", "12/06/2026"); // 2 nights, 3 days
 
     await addEmployee(0, 1, "Somchai");
-    await addNextBlock(); // accommodation
+    await keepAccommodationOnly();
     // Move it to per-diem first so accommodation becomes free again.
     await changeBlockCategory(0, "ອັດຕາກິນຂອງພະນັກງານ");
     await waitFor(() => expect(subitemRows()).toHaveLength(1));
@@ -394,7 +416,7 @@ describe("TripNew updateBlock — switching a category clears stale sub-items", 
     await setDates("10/06/2026", "12/06/2026");
 
     await addEmployee(0, 1, "Somchai");
-    await addNextBlock(); // accommodation
+    await keepAccommodationOnly();
     // Go to per-diem so there are populated sub-items to clear.
     await changeBlockCategory(0, "ອັດຕາກິນຂອງພະນັກງານ");
     await waitFor(() => expect(subitemRows()).toHaveLength(1));
@@ -427,8 +449,7 @@ describe("TripNew recompute effect — overseas (USD, DB meal rate, female 70% r
 
     // Build the blocks with ONE starter participant (male L3).
     await addEmployee(0, 1, "Somchai"); // L3 male
-    await addNextBlock(); // ຄ່າທີ່ພັກ (accommodation)
-    await addNextBlock(); // ອັດຕາກິນຂອງພະນັກງານ (per-diem)
+    await dropGenericBlock(); // keep accommodation + per-diem only
 
     // Before any president: male gets the full overseas DB rate in USD.
     await waitFor(() => expect(subitemRows()).toHaveLength(1));
@@ -477,8 +498,7 @@ describe("TripNew recompute effect — overseas (USD, DB meal rate, female 70% r
     // Female first, then build the blocks, then add the president LAST so the
     // single "participant-remove" button removes the president again.
     await addEmployee(0, 5, "Noy"); // L3 female
-    await addNextBlock(); // accommodation
-    await addNextBlock(); // per-diem
+    await dropGenericBlock(); // keep accommodation + per-diem only
     await waitFor(() => expect(subitemRows()).toHaveLength(1));
     // No president yet → female gets the FULL overseas DB rate.
     expect(screen.getByTestId("subitem-amount-0")).toHaveValue("240.00");
@@ -516,7 +536,7 @@ describe("TripNew recompute effect — overseas (USD, DB meal rate, female 70% r
     // Build the accommodation block with one female sharer. Overseas → no
     // rate × nights auto-fill; the amount is blank for the planner to type.
     await addEmployee(0, 5, "Noy"); // L3 female → shared room
-    await addNextBlock(); // accommodation
+    await waitForSeededBlocks(); // blocks pre-seeded; rooms auto-fill
     await waitFor(() => expect(roomRows()).toHaveLength(1));
     expect(screen.getByTestId("room-amount-0")).toHaveValue("");
 
@@ -563,7 +583,7 @@ describe("TripNew recompute effect — overseas (USD, DB meal rate, female 70% r
     // Two L3 males → auto-assigned to ONE shared room (ID encodes both ids).
     await addEmployee(0, 1, "Somchai"); // L3 male
     await addEmployee(1, 4, "NoRate");  // L3 male
-    await addNextBlock(); // accommodation
+    await waitForSeededBlocks(); // blocks pre-seeded; rooms auto-fill
 
     await waitFor(() => expect(roomRows()).toHaveLength(1));
     // Overseas → blank by default; type a total.
@@ -597,7 +617,7 @@ describe("TripNew recompute effect — overseas (USD, DB meal rate, female 70% r
     await addEmployee(0, 1, "Somchai"); // L3 male
     await addEmployee(1, 4, "NoRate");  // L3 male
     await addEmployee(2, 5, "Noy");     // L3 female
-    await addNextBlock(); // accommodation
+    await waitForSeededBlocks(); // blocks pre-seeded; rooms auto-fill
 
     // Three participants → 2 rooms: shared male (Somchai+NoRate) + shared female (Noy alone)
     await waitFor(() => expect(roomRows()).toHaveLength(2));
@@ -645,7 +665,7 @@ describe("TripNew recompute effect — overseas (USD, DB meal rate, female 70% r
     await setDates("10/06/2026", "12/06/2026"); // 2 nights
 
     await addEmployee(0, 1, "Somchai"); // L3, accommodationRate 200,000
-    await addNextBlock(); // accommodation (domestic)
+    await waitForSeededBlocks(); // blocks pre-seeded; rooms auto-fill
     await waitFor(() => expect(roomRows()).toHaveLength(1));
     // Domestic: auto-filled 2 nights × 200,000.
     expect(screen.getByTestId("room-amount-0")).toHaveValue("400,000.00");
@@ -664,5 +684,88 @@ describe("TripNew recompute effect — overseas (USD, DB meal rate, female 70% r
     await waitFor(() =>
       expect(screen.getByTestId("room-amount-0")).toHaveValue("400,000.00"),
     );
+  });
+});
+
+describe("TripNew default category seeding", () => {
+  it("pre-seeds one block per master category on a fresh create and disables the add button", async () => {
+    renderForm();
+    await waitForSeededBlocks();
+
+    // Seeded in master-list order.
+    expect(screen.getByTestId("block-category-0")).toHaveTextContent("ຄ່າທີ່ພັກ");
+    expect(screen.getByTestId("block-category-1")).toHaveTextContent("ອັດຕາກິນຂອງພະນັກງານ");
+    expect(screen.getByTestId("block-category-2")).toHaveTextContent("ຄ່າອື່ນໆ");
+
+    // Every category is used → nothing left to add.
+    expect(screen.getByRole("button", { name: "ເພີ່ມໝວດໝູ່" })).toBeDisabled();
+  });
+
+  it("re-enables the add button after deleting a block, and re-adding restores that category", async () => {
+    renderForm();
+    await waitForSeededBlocks();
+
+    // Delete the per-diem block (index 1).
+    await userEvent.click(deleteBlockButtons()[1]);
+    await waitFor(() => expect(deleteBlockButtons()).toHaveLength(2));
+
+    const addButton = screen.getByRole("button", { name: "ເພີ່ມໝວດໝູ່" });
+    expect(addButton).toBeEnabled();
+
+    // Re-adding appends the freed category back.
+    await userEvent.click(addButton);
+    await waitFor(() => expect(deleteBlockButtons()).toHaveLength(3));
+    expect(screen.getByTestId("block-category-2")).toHaveTextContent("ອັດຕາກິນຂອງພະນັກງານ");
+    expect(addButton).toBeDisabled();
+  });
+
+  it("does NOT seed defaults in edit mode — only the trip's own categories appear", async () => {
+    sessionStorage.setItem(
+      "trip_prefill",
+      JSON.stringify({
+        source: "edit",
+        editTripId: 42,
+        tripName: "Existing trip",
+        categories: [
+          { categoryName: "ຄ່າອື່ນໆ", subItem: "taxi", allocatedAmount: 50_000, currency: "LAK" },
+        ],
+      }),
+    );
+    renderForm();
+
+    // Exactly ONE block (the trip's own) — the other master categories are
+    // NOT force-added on edit.
+    await waitFor(() => expect(deleteBlockButtons()).toHaveLength(1));
+    expect(screen.getByTestId("block-category-0")).toHaveTextContent("ຄ່າອື່ນໆ");
+    // Give the (skipped) seeding effect a tick, then re-assert.
+    await new Promise((r) => setTimeout(r, 0));
+    expect(deleteBlockButtons()).toHaveLength(1);
+  });
+
+  it("silently drops untouched seeded blocks on submit (creates a trip with no categories)", async () => {
+    renderForm();
+    await waitForSeededBlocks();
+
+    // Fill only the required fields; leave every seeded block empty.
+    await userEvent.type(
+      screen.getByPlaceholderText("ເຊັ່ນ: ໄປວຽກຫຼວງພະບາງ"),
+      "Trip without budget",
+    );
+    // Pick a domestic province from the Radix destination Select.
+    const trigger = screen
+      .getAllByRole("combobox")
+      .find((c) => /ເລືອກແຂວງ/.test(c.textContent ?? ""));
+    if (!trigger) throw new Error("province select trigger not found");
+    await userEvent.click(trigger);
+    await userEvent.click(await screen.findByRole("option", { name: "ຫຼວງພະບາງ" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "ບັນທຶກການເດີນທາງ" }));
+
+    await waitFor(() => expect(createTripMutate).toHaveBeenCalledTimes(1));
+    const payload = createTripMutate.mock.calls[0][0] as {
+      data: { categories: unknown[] };
+    };
+    // All-empty seeded blocks are dropped → no categories submitted.
+    expect(payload.data.categories).toEqual([]);
   });
 });
