@@ -38,6 +38,8 @@ export const commonLo = {
   serverErrorHint: "ເຊີບເວີມີບັນຫາ. ກະລຸນາລອງໃໝ່ໃນໄວໆນີ້.",
   genericLoadHint: "ເກີດຂໍ້ຜິດພາດ. ກະລຸນາລອງໃໝ່.",
   goToLogin: "ໄປໜ້າເຂົ້າສູ່ລະບົບ",
+  sessionExpiredTitle: "ໝົດເວລາເຂົ້າສູ່ລະບົບ",
+  sessionExpiredDesc: "ກະລຸນາເຂົ້າສູ່ລະບົບໃໝ່ອີກຄັ້ງ.",
   // Currency / units
   days: "ມື້",
   people: "ທ່ານ",
@@ -80,6 +82,8 @@ export const commonEn: CommonStrings = {
   serverErrorHint: "The server is having trouble. Please try again shortly.",
   genericLoadHint: "Something went wrong. Please try again.",
   goToLogin: "Go to sign-in",
+  sessionExpiredTitle: "Session expired",
+  sessionExpiredDesc: "Please sign in again.",
   days: "days",
   people: "people",
   justNow: "just now",

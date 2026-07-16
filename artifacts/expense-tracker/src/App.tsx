@@ -1,8 +1,9 @@
 import React, { useEffect, useRef } from "react";
 import { ClerkProvider, SignIn, SignUp, Show, ClerkLoading, ClerkLoaded, useClerk, useAuth } from "@clerk/react";
 import { Switch, Route, useLocation, Router as WouterRouter, Redirect } from "wouter";
-import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryCache, MutationCache, useQueryClient } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
+import { toast } from "@/hooks/use-toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useGetCurrentUser, getGetCurrentUserQueryKey, setAuthTokenGetter } from "@workspace/api-client-react";
 
@@ -121,7 +122,41 @@ const clerkAppearance = {
 };
 
 
-const queryClient = new QueryClient({
+// ---------------------------------------------------------------------------
+// Global session-expiry handling
+//
+// When the Clerk session runs out, every customFetch-based call starts failing
+// with an ApiError 401. Instead of letting each page render its own generic
+// red error, a single cache-level handler detects the first 401, shows one
+// "session expired — sign in again" toast, and signs the user out so they land
+// back on the sign-in form. The `_sessionExpiryNotified` flag ensures a burst
+// of concurrent 401s (every mounted query failing at once) produces exactly
+// one toast + one sign-out, and is reset once a user is signed in again.
+// ---------------------------------------------------------------------------
+let _onSessionExpired: (() => void) | null = null;
+let _sessionExpiryNotified = false;
+
+export function setSessionExpiredHandler(handler: (() => void) | null): void {
+  _onSessionExpired = handler;
+}
+
+export function resetSessionExpiryNotice(): void {
+  _sessionExpiryNotified = false;
+}
+
+function handleGlobalQueryError(error: unknown): void {
+  const status = (error as { status?: unknown } | null | undefined)?.status;
+  if (status !== 401) return;
+  if (_sessionExpiryNotified) return;
+  _sessionExpiryNotified = true;
+  _onSessionExpired?.();
+}
+
+// Exported for tests only — the session-expiry funnel is verified against the
+// real cache-level onError wiring.
+export const queryClient = new QueryClient({
+  queryCache: new QueryCache({ onError: handleGlobalQueryError }),
+  mutationCache: new MutationCache({ onError: handleGlobalQueryError }),
   defaultOptions: {
     queries: {
       // Never retry 4xx errors — they won't self-resolve and cause infinite
@@ -174,6 +209,38 @@ function ClerkAuthTokenIntegrator() {
     setAuthTokenGetter(() => getToken());
     return () => { setAuthTokenGetter(null); };
   }, [getToken]);
+  return null;
+}
+
+function SessionExpiryHandler() {
+  // Registers the single global reaction to an expired session: one toast with
+  // clear "session expired" copy, then sign-out back to the sign-in form. All
+  // 401s from any customFetch-based query/mutation funnel here via the
+  // QueryCache/MutationCache onError handlers — no page needs its own copy.
+  const { signOut } = useClerk();
+  const { isSignedIn } = useAuth();
+  const [, setLocation] = useLocation();
+  const { t } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
+
+  useEffect(() => {
+    // A fresh sign-in re-arms the notice so a later expiry fires again.
+    if (isSignedIn) resetSessionExpiryNotice();
+  }, [isSignedIn]);
+
+  useEffect(() => {
+    setSessionExpiredHandler(() => {
+      toast({
+        title: tRef.current.common.sessionExpiredTitle,
+        description: tRef.current.common.sessionExpiredDesc,
+        variant: "destructive",
+      });
+      void signOut(() => setLocation("/sign-in"));
+    });
+    return () => setSessionExpiredHandler(null);
+  }, [signOut, setLocation]);
+
   return null;
 }
 
@@ -629,6 +696,7 @@ function ClerkProviderWithRoutes() {
       <QueryClientProvider client={queryClient}>
         <ClerkQueryClientCacheInvalidator />
         <ClerkAuthTokenIntegrator />
+        <SessionExpiryHandler />
         <LanguagePreferenceSync />
         <TooltipProvider>
           <Switch>
