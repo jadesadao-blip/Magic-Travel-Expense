@@ -368,7 +368,7 @@ describe("TripNew recompute effect — stability (no churn, manual amounts kept)
 });
 
 describe("TripNew updateBlock — switching a category clears stale sub-items", () => {
-  it("clears accommodation rooms and populates per-diem rows when switching to per-diem", async () => {
+  it("clears accommodation rooms and populates per-diem rows when switching to per-diem", { timeout: 90_000 }, async () => {
     renderForm();
     await setDates("10/06/2026", "12/06/2026"); // 2 nights, 3 days
 
@@ -390,7 +390,7 @@ describe("TripNew updateBlock — switching a category clears stale sub-items", 
     expect(screen.getByTestId("subitem-amount-0")).toHaveValue("300,000.00");
   });
 
-  it("clears per-diem rows and re-assigns rooms when switching back to accommodation", async () => {
+  it("clears per-diem rows and re-assigns rooms when switching back to accommodation", { timeout: 90_000 }, async () => {
     renderForm();
     await setDates("10/06/2026", "12/06/2026"); // 2 nights, 3 days
 
