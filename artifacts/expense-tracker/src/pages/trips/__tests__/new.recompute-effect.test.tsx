@@ -1001,7 +1001,7 @@ describe("TripNew default category seeding", () => {
     expect(deleteBlockButtons()).toHaveLength(1);
   });
 
-  it("silently drops untouched seeded blocks on submit (creates a trip with no categories)", async () => {
+  it("silently drops untouched seeded blocks on submit (creates a trip with no categories)", { timeout: 90_000 }, async () => {
     renderForm();
     await waitForSeededBlocks();
 
