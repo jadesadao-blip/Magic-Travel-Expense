@@ -40,6 +40,42 @@ export function normalizePerDiemName(s: string | null | undefined): string {
     .toLowerCase();
 }
 
+/**
+ * Single source of truth for the per-diem roster rule, shared by the auto
+ * expense generator and report Section II so they can never disagree about
+ * who gets a meal rate.
+ *
+ * Each named per-diem budget row (sub-item = traveller name) is one roster
+ * entry. Legacy plans may carry a single unnamed per-diem row covering
+ * everyone; that "everyone" fallback applies ONLY when the plan has NO named
+ * rows at all — once at least one named row exists, the named rows ARE the
+ * roster, so a traveller whose named row was deleted stays deleted even if a
+ * stale unnamed row is still attached to the trip.
+ */
+export function buildPerDiemRoster(
+  subItems: readonly (string | null | undefined)[],
+): {
+  plannedNames: Set<string>;
+  unnamedFallbackActive: boolean;
+  includes: (...names: (string | null | undefined)[]) => boolean;
+} {
+  const plannedNames = new Set<string>();
+  let hasUnnamed = false;
+  for (const s of subItems) {
+    const key = normalizePerDiemName(s);
+    if (key) plannedNames.add(key);
+    else hasUnnamed = true;
+  }
+  const unnamedFallbackActive = plannedNames.size === 0 && hasUnnamed;
+  return {
+    plannedNames,
+    unnamedFallbackActive,
+    includes: (...names) =>
+      unnamedFallbackActive ||
+      names.some((n) => plannedNames.has(normalizePerDiemName(n))),
+  };
+}
+
 export function inclusiveDays(startDate: string, endDate: string): number {
   const start = new Date(`${startDate}T00:00:00Z`);
   const end = new Date(`${endDate}T00:00:00Z`);
@@ -133,17 +169,9 @@ export async function generatePerDiemExpenses(
     );
     return 0;
   }
-  // Legacy plans may carry a single unnamed per-diem row covering everyone.
-  // That "everyone" fallback only applies when the plan has NO named rows at
-  // all: once at least one named row exists, the named rows are the roster of
-  // travellers who get per-diem — a traveller whose named row was deleted must
-  // stay deleted even if a stale unnamed row is still attached to the trip.
-  const hasNamedPerDiemRow = perDiemRows.some((r) =>
-    normalizePerDiemName(r.subItem),
-  );
-  const unnamedFallbackActive =
-    !hasNamedPerDiemRow &&
-    perDiemRows.some((r) => !normalizePerDiemName(r.subItem));
+  // Roster rule (named rows vs legacy unnamed fallback) is shared with report
+  // Section II via buildPerDiemRoster — see its doc comment.
+  const roster = buildPerDiemRoster(perDiemRows.map((r) => r.subItem));
   // Fallback used when a participant has no matching per-person budget row
   // (e.g. an unnamed sub-item): keep the previous behaviour of attributing to
   // the first per-diem row rather than dropping the expense's category link.
@@ -276,7 +304,7 @@ export async function generatePerDiemExpenses(
     // affects the 70% president rule for others — tripHasPresident is derived
     // from the roster's employee levels, not from the budget rows.)
     const plannedRowId = perDiemRowByName.get(normalizePerDiemName(userName));
-    if (plannedRowId == null && !unnamedFallbackActive) continue;
+    if (!roster.includes(userName)) continue;
 
     let amountPaid = 0;
     let amountLak = 0;

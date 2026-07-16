@@ -11,7 +11,7 @@ import {
 import { eq, asc, and, isNull, inArray } from "drizzle-orm";
 import { getCountryCode, getDestinationCurrency } from "../constants/destinations";
 import { calculatePerDiem, type Gender, type PerDiemResult } from "./perDiem";
-import { normalizePerDiemName } from "./perDiemExpenseGenerator";
+import { buildPerDiemRoster } from "./perDiemExpenseGenerator";
 import { getCompanyInfo, type CompanyInfo } from "./companySettings";
 import { attributeSpendByCategory, participantNameMap, displayExpenseDescription, toFiniteNumber, dayNumberFor } from "./tripData";
 import { isPreTripGroupExpense } from "./expenseGrouping";
@@ -230,26 +230,14 @@ export function buildPlanTable(model: TripReportModel): PlanTable {
   }
 
   // Section II — Per-diem (computed per participant, filtered by the saved
-  // plan: a traveller whose per-diem budget row was deleted from the plan is
-  // omitted, mirroring perDiemExpenseGenerator. A legacy unnamed per-diem row
-  // keeps everyone ONLY when no named rows exist at all — once named rows are
-  // present they are the roster, so a deleted traveller stays deleted even if
-  // a stale unnamed row lingers. No per-diem rows at all → empty section.)
+  // plan via the same shared roster rule as perDiemExpenseGenerator —
+  // buildPerDiemRoster — so the report and the generator can never disagree
+  // about who gets a meal rate. No per-diem rows at all → empty section.)
   const rowsII = addSection("II", "ອັດຕາກິນຂອງພະນັກງານ");
   const secIIRows = getSection(2)?.rows ?? [];
-  const perDiemPlanNames = new Set(
-    secIIRows.map((r) => normalizePerDiemName(r.subItem)).filter(Boolean),
-  );
-  const unnamedPerDiemFallbackActive =
-    perDiemPlanNames.size === 0 &&
-    secIIRows.some((r) => !normalizePerDiemName(r.subItem));
+  const perDiemRoster = buildPerDiemRoster(secIIRows.map((r) => r.subItem));
   for (const p of participants) {
-    if (
-      !unnamedPerDiemFallbackActive &&
-      !perDiemPlanNames.has(normalizePerDiemName(p.fullName)) &&
-      !perDiemPlanNames.has(normalizePerDiemName(p.snapshotName))
-    )
-      continue;
+    if (!perDiemRoster.includes(p.fullName, p.snapshotName)) continue;
     const budgetLak =
       p.perDiemCurrency === "USD" ? p.perDiemTotal * convert.rateOf("USD") : p.perDiemTotal;
     const content = `${p.fullName} (${levelLabel(p.levelNumber, p.levelName, p.role)}) ເດີນທາງ ${fmtDateShort(trip.startDate)}–${fmtDateShort(trip.endDate)} ${p.perDiemFormula}`;
