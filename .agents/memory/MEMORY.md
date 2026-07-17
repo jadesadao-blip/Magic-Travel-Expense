@@ -132,4 +132,5 @@
 - [Per-diem unnamed fallback rule](perdiem-unnamed-fallback-rule.md) — unnamed legacy row is a catch-all ONLY when zero named rows exist; named rows are the roster; web deletion tombstones are name-keyed in new.tsx.
 - [Trip form auto-row deletion & edit room matching](trip-form-auto-row-deletion.md) — auto-row absence ≠ deletion (markers only); edit prefill room amounts carried by sorted-occupant-name key before redistribution.
 - [PDF Lao font + table layout](pdf-lao-font-and-tables.md) — reports use merged Phetsarath OT (raw Phetsarath lacks Latin letters); Lao diacritics need ≥26pt under header bars; tables redraw headers on page break.
+- [Per-diem matcher lint guard](perdiem-matcher-lint-guard.md) — pnpm check fails on any "70%" matcher regex/op outside lib/perdiem-rules; allow with `// perdiem-matcher-allow`; label concat is fine.
 - [PDF table row metrics](pdf-cell-row-metrics.md) — all reportPdf tables must size rows via cellRowHeight()/CELL_LINE_H and draw at y-CELL_ASC; tsx PDF gen needs temp `src/fonts -> ../fonts` symlink.

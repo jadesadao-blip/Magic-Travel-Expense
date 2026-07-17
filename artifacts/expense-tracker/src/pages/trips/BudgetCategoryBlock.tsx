@@ -10,6 +10,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { type BudgetCurrency, useRequestUploadUrl } from "@workspace/api-client-react";
+import { stripPerDiemNameMarkers } from "@workspace/perdiem-rules";
 import { parseCurrencyInput, formatCurrencyDisplay, formatCurrencyBlur, emptySubItem } from "./currencyFormat";
 import type { SubItem, CategoryBlock, Participant, CategoryAttachment } from "./tripTypes";
 import { useSortable } from "@dnd-kit/sortable";
@@ -552,7 +553,7 @@ export default function BudgetCategoryBlock({
                     {/* Bug 5: participant dropdown for auto-populated person rows */}
                     {isAutoPopulated && tripParticipants && tripParticipants.length > 0 ? (
                       <select
-                        value={tripParticipants.find(p => p.userName === item.description.replace(/ · 70%$/, ""))?.id ?? ""}
+                        value={tripParticipants.find(p => p.userName === stripPerDiemNameMarkers(item.description))?.id ?? ""}
                         onChange={(e) => {
                           const p = tripParticipants.find(pt => pt.id === e.target.value);
                           if (p) updateSubItem(subIdx, { description: p.userName });

@@ -20,7 +20,7 @@
     "backfill-budget-row-participant-id": "tsx ./src/backfill-budget-row-participant-id.ts",
     "backfill-flight-visa-participant-id": "tsx ./src/backfill-flight-visa-participant-id.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "check": "tsc -p tsconfig.json --noEmit && vitest run",
+    "check": "tsc -p tsconfig.json --noEmit && vitest run && node lint-perdiem-matcher.mjs src ../lib",
     "test": "vitest run",
     "test:watch": "vitest --watch"
   },

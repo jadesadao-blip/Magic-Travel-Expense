@@ -12,7 +12,7 @@
     "dev:check": "concurrently --names \"DEV,TYPES\" --prefix-colors \"cyan,magenta\" \"pnpm dev\" \"pnpm typecheck:watch\"",
     "lint": "eslint src",
     "lint:e2e-i18n": "node e2e/lint-no-hardcoded-lao.mjs",
-    "check": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.e2e.json --noEmit && eslint src && node e2e/lint-no-hardcoded-lao.mjs && node e2e/lint-summary-gettext-scope.mjs && node e2e/lint-testid-drift.mjs && node ../../scripts/lint-tailwind-v3-arbitrary-var.mjs src",
+    "check": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.e2e.json --noEmit && eslint src && node e2e/lint-no-hardcoded-lao.mjs && node e2e/lint-summary-gettext-scope.mjs && node e2e/lint-testid-drift.mjs && node ../../scripts/lint-tailwind-v3-arbitrary-var.mjs src && node ../../scripts/lint-perdiem-matcher.mjs src e2e",
     "test": "TZ=America/New_York vitest run",
     "test:watch": "TZ=America/New_York vitest --watch",
     "test:e2e": "playwright test",

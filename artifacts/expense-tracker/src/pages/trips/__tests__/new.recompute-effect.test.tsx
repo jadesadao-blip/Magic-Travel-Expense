@@ -504,13 +504,13 @@ describe("TripNew recompute effect — overseas (USD, DB meal rate, female 70% r
     // Only the female row carries the 70% reduction marker (in its description)
     // and the warning note; the male row has neither.
     const femaleRow = screen.getByTestId("subitem-row-2");
-    expect(within(femaleRow).getByDisplayValue(/· 70%/)).toBeInTheDocument();
+    expect(within(femaleRow).getByDisplayValue(/· 70%/)).toBeInTheDocument(); // perdiem-matcher-allow: render assertion
     expect(
-      within(femaleRow).getByText(/ຫັກ 70% ຍ້ອນມີປະທານ/),
+      within(femaleRow).getByText(/ຫັກ 70% ຍ້ອນມີປະທານ/), // perdiem-matcher-allow
     ).toBeInTheDocument();
     const maleRow = screen.getByTestId("subitem-row-0");
-    expect(within(maleRow).queryByDisplayValue(/· 70%/)).toBeNull();
-    expect(within(maleRow).queryByText(/ຫັກ 70% ຍ້ອນມີປະທານ/)).toBeNull();
+    expect(within(maleRow).queryByDisplayValue(/· 70%/)).toBeNull(); // perdiem-matcher-allow
+    expect(within(maleRow).queryByText(/ຫັກ 70% ຍ້ອນມີປະທານ/)).toBeNull(); // perdiem-matcher-allow
   });
 
   it("reverts the female overseas per-diem from 70% back to the full DB rate when the president is REMOVED", async () => {
@@ -533,7 +533,7 @@ describe("TripNew recompute effect — overseas (USD, DB meal rate, female 70% r
       expect(screen.getByTestId("subitem-amount-0")).toHaveValue("168.00"),
     );
     expect(
-      within(screen.getByTestId("subitem-row-0")).getByDisplayValue(/· 70%/),
+      within(screen.getByTestId("subitem-row-0")).getByDisplayValue(/· 70%/), // perdiem-matcher-allow
     ).toBeInTheDocument();
 
     // Remove the president (the last participant) → effect must revert the
@@ -542,10 +542,10 @@ describe("TripNew recompute effect — overseas (USD, DB meal rate, female 70% r
     await waitFor(() => expect(subitemRows()).toHaveLength(1));
     expect(screen.getByTestId("subitem-amount-0")).toHaveValue("240.00");
     expect(
-      within(screen.getByTestId("subitem-row-0")).queryByDisplayValue(/· 70%/),
+      within(screen.getByTestId("subitem-row-0")).queryByDisplayValue(/· 70%/), // perdiem-matcher-allow
     ).toBeNull();
     expect(
-      within(screen.getByTestId("subitem-row-0")).queryByText(/ຫັກ 70% ຍ້ອນມີປະທານ/),
+      within(screen.getByTestId("subitem-row-0")).queryByText(/ຫັກ 70% ຍ້ອນມີປະທານ/), // perdiem-matcher-allow
     ).toBeNull();
   });
 
