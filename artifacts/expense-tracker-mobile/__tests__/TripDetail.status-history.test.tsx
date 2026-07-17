@@ -82,6 +82,8 @@ const MOCK_TRIP = {
   categories: [],
   participants: [],
   hasOverBudget: false,
+  ownerName: "Legacy Owner",
+  createdAt: "2026-05-20T08:00:00",
 };
 
 const REJECTED_TRIP = { ...MOCK_TRIP, status: "REJECTED" };
@@ -129,7 +131,7 @@ jest.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: jest.fn() }),
   useQuery: ({ queryKey }: { queryKey: unknown[] }) => {
     if (Array.isArray(queryKey) && queryKey[0] === "trip-status-history") {
-      return { data: mockCurrentHistory };
+      return { data: mockCurrentHistory, isSuccess: true };
     }
     return { data: [] };
   },
@@ -406,11 +408,60 @@ describe("TripDetailPage — status history panel (empty history)", () => {
     });
   });
 
-  it("does NOT render the trip-status-history panel when history is empty", () => {
+  it("renders the panel with a synthesized creation entry when history is empty (legacy trip)", () => {
     const historyPanels = renderer.root.findAllByProps({
       testID: "trip-status-history",
     });
-    expect(historyPanels).toHaveLength(0);
+    expect(historyPanels.length).toBeGreaterThanOrEqual(1);
+    const texts = collectTexts(renderer);
+    // Synthesized from the trip row: "ສ້າງແຜນ (<Lao status>)" for ACTIVE
+    expect(texts).toContain("ສ້າງແຜນ (ກຳລັງເດີນທາງ)");
+    expect(texts).toContain("Legacy Owner");
+  });
+});
+
+describe("TripDetailPage — status history creation row (fromStatus === toStatus)", () => {
+  let renderer: ReturnType<typeof create>;
+
+  beforeAll(() => {
+    const noopAnimation = { start: jest.fn() };
+    jest
+      .spyOn(Animated, "timing")
+      .mockReturnValue(noopAnimation as unknown as Animated.CompositeAnimation);
+    jest
+      .spyOn(Animated, "parallel")
+      .mockReturnValue(noopAnimation as unknown as Animated.CompositeAnimation);
+  });
+
+  afterAll(() => {
+    jest.restoreAllMocks();
+  });
+
+  beforeEach(async () => {
+    mockCurrentTrip = MOCK_TRIP;
+    mockCurrentHistory = [
+      {
+        id: 10,
+        tripId: 42,
+        fromStatus: "DRAFT",
+        toStatus: "DRAFT",
+        changedByName: "Creator User",
+        createdAt: "2026-05-30T08:00:00",
+        note: null,
+      },
+      ...HISTORY_ITEMS,
+    ];
+    jest.clearAllMocks();
+    await act(async () => {
+      renderer = create(<TripDetailPage />);
+      await flushPromises();
+    });
+  });
+
+  it('renders the creation row as "ສ້າງແຜນ (<status>)" instead of "X → X"', () => {
+    const texts = collectTexts(renderer);
+    expect(texts).toContain("ສ້າງແຜນ (ຮ່າງ)");
+    expect(texts).toContain("Creator User");
   });
 });
 

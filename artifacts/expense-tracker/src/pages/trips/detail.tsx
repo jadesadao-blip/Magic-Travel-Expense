@@ -452,6 +452,7 @@ export default function TripDetail() {
     data: statusHistory = [],
     isFetching: isHistoryFetching,
     isError: isHistoryError,
+    isSuccess: isHistorySuccess,
     refetch: refetchHistory,
     dataUpdatedAt: historyUpdatedAt,
   } = useQuery<TripStatusHistoryItem[]>({
@@ -2734,7 +2735,7 @@ export default function TripDetail() {
       </div>
 
       {/* ── Status History ── */}
-      {(isOwner || isManager || isFinance) && (isHistoryError || statusHistory.length > 0) && (
+      {(isOwner || isManager || isFinance) && (isHistoryError || statusHistory.length > 0 || isHistorySuccess) && (
         <div data-testid="trip-status-history" className="rounded-xl border border-border/50 bg-card p-4 space-y-3">
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 text-muted-foreground shrink-0" />
@@ -2759,10 +2760,24 @@ export default function TripDetail() {
             </div>
           )}
           <div className="space-y-0 divide-y divide-border/20">
-            {statusHistory
-              .slice()
-              .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-              .map((item, idx, arr) => {
+            {(statusHistory.length === 0 && isHistorySuccess && trip
+              ? // Legacy trips created before initial-status rows were recorded
+                // have no history rows; synthesize the creation event from the
+                // trip row (mirrors the PDF report behavior).
+                [{
+                  id: -1,
+                  tripId: trip.id,
+                  fromStatus: trip.status,
+                  toStatus: trip.status,
+                  changedById: trip.ownerId,
+                  changedByName: trip.ownerName ?? "",
+                  note: null,
+                  createdAt: trip.createdAt,
+                } satisfies TripStatusHistoryItem]
+              : statusHistory
+                  .slice()
+                  .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+            ).map((item, idx, arr) => {
               const statusLabels = t.status.badge;
               const statusColors: Record<string, string> = {
                 DRAFT:     "text-muted-foreground",
@@ -2782,11 +2797,19 @@ export default function TripDetail() {
               })();
               return (
                 <div key={item.id} data-testid={`history-item-${item.id}`} className={`py-3 first:pt-0 last:pb-0 space-y-1.5 rounded-sm${idx === arr.length - 1 ? " animate-status-entry-in" : ""}`}>
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className={`text-xs font-semibold ${fromColor}`}>{fromLabel}</span>
-                    <ArrowRight className="w-3 h-3 text-muted-foreground/50 shrink-0" />
-                    <span className={`text-xs font-bold ${toColor}`}>{toLabel}</span>
-                  </div>
+                  {item.fromStatus === item.toStatus ? (
+                    // fromStatus === toStatus is the creation-row convention
+                    // (initial status recorded when the trip was created).
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className={`text-xs font-bold ${toColor}`}>{t.tripDetail.planCreated(toLabel)}</span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className={`text-xs font-semibold ${fromColor}`}>{fromLabel}</span>
+                      <ArrowRight className="w-3 h-3 text-muted-foreground/50 shrink-0" />
+                      <span className={`text-xs font-bold ${toColor}`}>{toLabel}</span>
+                    </div>
+                  )}
                   <div className="flex items-center gap-2 text-[11px] text-muted-foreground flex-wrap">
                     <span className="font-medium text-foreground/70">{item.changedByName}</span>
                     <span>·</span>

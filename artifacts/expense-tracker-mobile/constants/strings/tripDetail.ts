@@ -74,6 +74,7 @@ export const tripDetailLo = {
   dayLabel: (dayNumber: number) => `ວັນທີ ${dayNumber}`,
 
   statusHistoryTitle: "ປະຫວັດສະຖານະ",
+  planCreated: (status: string) => `ສ້າງແຜນ (${status})`,
 
   submitForApproval: "ສົ່ງຂໍອະນຸມັດ",
   addExpense: "ເພີ່ມຄ່າໃຊ້ຈ່າຍ",
@@ -188,6 +189,7 @@ export const tripDetailEn: TripDetailStrings = {
   dayLabel: (dayNumber: number) => `Day ${dayNumber}`,
 
   statusHistoryTitle: "Status history",
+  planCreated: (status: string) => `Plan created (${status})`,
 
   submitForApproval: "Submit for approval",
   addExpense: "Add expense",

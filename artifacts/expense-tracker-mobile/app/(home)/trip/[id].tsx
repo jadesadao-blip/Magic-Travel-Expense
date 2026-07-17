@@ -739,7 +739,9 @@ function StatusHistoryEntry({
   isNewest: boolean;
   colors: ReturnType<typeof import("@/hooks/useColors").useColors>;
 }) {
-  const STATUS_LABELS: Record<string, string> = useI18n().t.tripDetail.statusLabels;
+  const entryStrings = useI18n().t.tripDetail;
+  const STATUS_LABELS: Record<string, string> = entryStrings.statusLabels;
+  const planCreatedLabel = entryStrings.planCreated;
   const opacity    = useRef(new Animated.Value(isNewest ? 0 : 1)).current;
   const translateY = useRef(new Animated.Value(isNewest ? -6 : 0)).current;
   const bgOpacity  = useRef(new Animated.Value(isNewest ? 1 : 0)).current;
@@ -803,11 +805,21 @@ function StatusHistoryEntry({
         borderRadius: colors.radius,
       }}
     >
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 4 }}>
-        <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 12, color: fromClr }}>{fromLabel}</Text>
-        <Feather name="arrow-right" size={12} color={colors.mutedForeground} />
-        <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 12, color: toClr }}>{toLabel}</Text>
-      </View>
+      {item.fromStatus === item.toStatus ? (
+        // fromStatus === toStatus is the creation-row convention (the initial
+        // status recorded when the trip was created).
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 4 }}>
+          <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 12, color: toClr }}>
+            {planCreatedLabel(toLabel)}
+          </Text>
+        </View>
+      ) : (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 4 }}>
+          <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 12, color: fromClr }}>{fromLabel}</Text>
+          <Feather name="arrow-right" size={12} color={colors.mutedForeground} />
+          <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 12, color: toClr }}>{toLabel}</Text>
+        </View>
+      )}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
         <Text style={{ fontFamily: "NotoSansLao_500Medium", fontSize: 11, color: colors.foreground + "B3" }}>
           {item.changedByName}
@@ -900,7 +912,7 @@ export default function TripDetailScreen() {
     },
   });
 
-  const { data: statusHistory = [] } = useQuery<TripStatusHistoryItem[]>({
+  const { data: statusHistory = [], isSuccess: isHistorySuccess } = useQuery<TripStatusHistoryItem[]>({
     queryKey: ["trip-status-history", tripId],
     enabled: !!tripId,
     refetchInterval: 10_000,
@@ -1758,7 +1770,7 @@ export default function TripDetailScreen() {
           )}
         </View>
 
-        {statusHistory.length > 0 && (
+        {(statusHistory.length > 0 || (isHistorySuccess && !!trip)) && (
           <View
             testID="trip-status-history"
             style={{
@@ -1786,16 +1798,28 @@ export default function TripDetailScreen() {
                 {tripDetail.statusHistoryTitle}
               </Text>
             </View>
-            {[...statusHistory]
-              .sort((a, b) => {
-                const safeTs = (v: string | null | undefined): number => {
-                  if (v == null) return 0;
-                  const ms = new Date(v).getTime();
-                  return isNaN(ms) ? 0 : ms;
-                };
-                return safeTs(a.createdAt) - safeTs(b.createdAt);
-              })
-              .map((item, idx, sorted) => (
+            {(statusHistory.length === 0 && trip
+              ? // Legacy trips created before initial-status rows were recorded
+                // have no history rows; synthesize the creation event from the
+                // trip row (mirrors the PDF report behavior).
+                [{
+                  id: -1,
+                  tripId: trip.id,
+                  fromStatus: trip.status,
+                  toStatus: trip.status,
+                  changedByName: trip.ownerName ?? "",
+                  createdAt: trip.createdAt,
+                  note: null,
+                } satisfies TripStatusHistoryItem]
+              : [...statusHistory].sort((a, b) => {
+                  const safeTs = (v: string | null | undefined): number => {
+                    if (v == null) return 0;
+                    const ms = new Date(v).getTime();
+                    return isNaN(ms) ? 0 : ms;
+                  };
+                  return safeTs(a.createdAt) - safeTs(b.createdAt);
+                })
+            ).map((item, idx, sorted) => (
               <View key={item.id}>
                 {idx > 0 && (
                   <View style={{ height: 1, backgroundColor: colors.border + "33", marginVertical: 0 }} />

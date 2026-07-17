@@ -32,6 +32,17 @@ vi.mock("wouter", () => ({
 
 const historyItems = [
   {
+    // Creation row convention: fromStatus === toStatus
+    id: 0,
+    tripId: 42,
+    fromStatus: "DRAFT",
+    toStatus: "DRAFT",
+    changedById: 1,
+    changedByName: "Creator User",
+    note: null,
+    createdAt: "2025-12-31T10:00:00Z",
+  },
+  {
     id: 3,
     tripId: 42,
     fromStatus: "APPROVED",
@@ -258,13 +269,24 @@ describe("TripDetail — status history sort order", () => {
     const panel = screen.getByTestId("trip-status-history");
     const items = panel.querySelectorAll("[data-testid^='history-item-']");
 
-    expect(items).toHaveLength(3);
+    expect(items).toHaveLength(4);
 
     const renderedIds = Array.from(items).map((el) =>
       el.getAttribute("data-testid")?.replace("history-item-", ""),
     );
 
-    expect(renderedIds).toEqual(["1", "2", "3"]);
+    expect(renderedIds).toEqual(["0", "1", "2", "3"]);
+  });
+
+  it('renders the creation row (fromStatus === toStatus) as "ສ້າງແຜນ (<status>)"', () => {
+    render(<TripDetail />);
+
+    const panel = screen.getByTestId("trip-status-history");
+    const creationItem = panel.querySelector("[data-testid='history-item-0']");
+
+    expect(creationItem).not.toBeNull();
+    expect(creationItem!.textContent).toContain("ສ້າງແຜນ (ຮ່າງ)");
+    expect(creationItem!.textContent).toContain("Creator User");
   });
 
   it("renders the oldest entry first and newest entry last", () => {
@@ -276,7 +298,7 @@ describe("TripDetail — status history sort order", () => {
     const firstId = items[0].getAttribute("data-testid");
     const lastId  = items[items.length - 1].getAttribute("data-testid");
 
-    expect(firstId).toBe("history-item-1");
+    expect(firstId).toBe("history-item-0");
     expect(lastId).toBe("history-item-3");
   });
 });
