@@ -8,7 +8,7 @@ import { apiFetch, toIso } from "./helpers";
  * above).
  *
  * Control under test (list.tsx):
- *   data-testid="input-dept-filter"  — debounced free-text department filter
+ *   data-testid="select-dept-filter"  — department dropdown (canonical DEPARTMENTS)
  *
  * The server-side `department` parameter is matched with an exact `eq` against
  * the trip owner's `users.department` column (MANAGER+ only; ignored for
@@ -143,11 +143,12 @@ test.describe("Trip list — department filter", () => {
         timeout: 45_000,
       });
 
-      const deptInput = page.getByTestId("input-dept-filter");
-      await expect(deptInput).toBeVisible({ timeout: 10_000 });
+      const deptSelect = page.getByTestId("select-dept-filter");
+      await expect(deptSelect).toBeVisible({ timeout: 10_000 });
 
       // ── Filter by ADMIN's department ────────────────────────────────────────
-      await deptInput.fill(adminDept);
+      await deptSelect.click();
+      await page.getByTestId(`dept-option-${adminDept}`).click();
 
       await expect(
         page.getByTestId(`trip-card-${adminTripId}`),
@@ -157,13 +158,15 @@ test.describe("Trip list — department filter", () => {
       ).toBeHidden({ timeout: 5_000 });
 
       // ── Clear and filter by EMPLOYEE's department ──────────────────────────
-      await deptInput.fill("");
+      await deptSelect.click();
+      await page.getByTestId("dept-option-all").click();
       // Wait briefly for the cleared filter to rehydrate the full list.
       await expect(
         page.getByTestId(`trip-card-${adminTripId}`),
       ).toBeVisible({ timeout: 10_000 });
 
-      await deptInput.fill(employeeDept);
+      await deptSelect.click();
+      await page.getByTestId(`dept-option-${employeeDept}`).click();
 
       await expect(
         page.getByTestId(`trip-card-${employeeTripId}`),

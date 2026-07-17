@@ -9,8 +9,7 @@ they are the authoritative roster — travellers without a named row get no
 auto per-diem and are omitted from report Section II.
 
 **Why:** Users delete a traveller's named row (e.g. the president) to exclude
-them; a lingering unnamed row must not resurrect them (Task #214 bug on trip
-AIDC-SG-26-015).
+them; a lingering unnamed row must not resurrect them (seen as a real prod bug, Jul 2026).
 
 **How to apply:** The rule now lives ONLY in @workspace/perdiem-rules
 (normalizePerDiemName / stripPerDiemNameMarkers / buildPerDiemRoster);

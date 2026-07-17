@@ -15,11 +15,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { DESTINATION_LIST, localizeDestination } from "@/constants/destinations";
+import { DESTINATION_LIST, localizeDestination, getFlagImageUrl } from "@/constants/destinations";
+import { DEPARTMENTS } from "@workspace/external";
+import TripPeopleRow from "@/components/TripPeopleRow";
 import { useI18n } from "@/i18n";
 import { useToast } from "@/hooks/use-toast";
 import { useLastRefreshed } from "@/hooks/use-refetch-indicator";
 import { RefreshIndicator } from "@/components/RefreshIndicator";
+
+/** Sent as ?destination= for the single "ພາຍໃນ (Domestic)" filter option. */
+const DOMESTIC_DESTINATION_FILTER = "__domestic__";
 
 const formatMoney = (val: number) =>
   new Intl.NumberFormat("en-LA", {
@@ -472,32 +477,66 @@ export default function TripsList() {
             </button>
           )}
         </div>
-        <div className="relative">
-          <Globe className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none z-10" />
-          <select
+        <Select
+          value={destFilter}
+          onValueChange={(v) => { setDestFilter(v); setPage(1); }}
+        >
+          <SelectTrigger
             data-testid="select-dest-filter"
-            value={destFilter}
-            onChange={(e) => { setDestFilter(e.target.value); setPage(1); }}
-            className="pl-9 pr-3 py-2.5 rounded-xl bg-card border border-border text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40 transition-colors appearance-none w-full sm:w-36"
+            className="w-full sm:w-44 pl-3 py-2.5 h-auto rounded-xl bg-card border-border text-sm"
           >
-            <option value="all">{t.tripsList.allDestinations}</option>
+            <span className="flex items-center gap-2 min-w-0">
+              <Globe className="w-4 h-4 text-muted-foreground shrink-0" />
+              <span className="truncate">
+                {destFilter === "all"
+                  ? t.tripsList.allDestinations
+                  : destFilter === DOMESTIC_DESTINATION_FILTER
+                    ? t.tripsList.domesticDestination
+                    : localizeDestination(destFilter, lang)}
+              </span>
+            </span>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all" data-testid="dest-option-all">{t.tripsList.allDestinations}</SelectItem>
+            <SelectItem value={DOMESTIC_DESTINATION_FILTER} data-testid="dest-option-domestic">
+              <span className="flex items-center gap-2">
+                <img src={getFlagImageUrl("LA")} alt="" className="w-5 h-auto rounded-[2px] shrink-0" />
+                {t.tripsList.domesticDestination}
+              </span>
+            </SelectItem>
             {DESTINATION_LIST.map((d) => (
-              <option key={d.code} value={d.label}>{d.code} · {localizeDestination(d.label, lang)}</option>
+              <SelectItem key={d.code} value={d.label} data-testid={`dest-option-${d.code}`}>
+                <span className="flex items-center gap-2">
+                  <img src={getFlagImageUrl(d.code)} alt="" className="w-5 h-auto rounded-[2px] shrink-0" />
+                  {localizeDestination(d.label, lang)}
+                </span>
+              </SelectItem>
             ))}
-          </select>
-        </div>
+          </SelectContent>
+        </Select>
         {canSeeAll && (
-          <div className="relative">
-            <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
-            <input
-              type="text"
-              data-testid="input-dept-filter"
-              value={department}
-              onChange={(e) => handleDepartmentChange(e.target.value)}
-              placeholder={t.tripsList.departmentPlaceholder}
-              className="w-full sm:w-32 pl-9 pr-3 py-2.5 rounded-xl bg-card border border-border text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40 transition-colors"
-            />
-          </div>
+          <Select
+            value={department || "all"}
+            onValueChange={(v) => handleDepartmentChange(v === "all" ? "" : v)}
+          >
+            <SelectTrigger
+              data-testid="select-dept-filter"
+              className="w-full sm:w-44 pl-3 py-2.5 h-auto rounded-xl bg-card border-border text-sm"
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <Building2 className="w-4 h-4 text-muted-foreground shrink-0" />
+                <span className="truncate">{department || t.tripsList.allDepartments}</span>
+              </span>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" data-testid="dept-option-all">{t.tripsList.allDepartments}</SelectItem>
+              {DEPARTMENTS.map((d) => (
+                <SelectItem key={d.value} value={d.value} data-testid={`dept-option-${d.value}`}>
+                  {d.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         )}
       </div>
 
@@ -644,6 +683,8 @@ export default function TripsList() {
                           {format(parseLocalDate(trip.startDate), "dd MMM")} → {format(parseLocalDate(trip.endDate), "dd MMM yyyy")}
                         </span>
                       </div>
+
+                      <TripPeopleRow trip={trip} />
 
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">

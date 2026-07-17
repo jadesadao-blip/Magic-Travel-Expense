@@ -8,7 +8,7 @@ import { apiFetch, toIso } from "./helpers";
  *
  * Controls under test (list.tsx):
  *   data-testid="input-trip-search"   — debounced free-text search (350 ms)
- *   data-testid="select-dest-filter"  — destination <select> from DESTINATION_LIST
+ *   data-testid="select-dest-filter"  — destination Radix Select (flags) from DESTINATION_LIST
  *
  * The server-side `q` parameter is matched with `ilike` against tripName,
  * destination, and projectCode columns.  When the destination dropdown is set
@@ -159,7 +159,8 @@ test.describe("Trip list — search and destination filter", () => {
       const destSelect = page.getByTestId("select-dest-filter");
       await expect(destSelect).toBeVisible({ timeout: 10_000 });
 
-      await destSelect.selectOption({ value: "ໄທ (Thailand)" });
+      await destSelect.click();
+      await page.getByTestId("dest-option-TH").click();
 
       await expect(page.getByTestId(`trip-card-${thaiId}`)).toBeVisible({ timeout: 10_000 });
       await expect(page.getByTestId(`trip-card-${vientId}`)).toBeHidden({ timeout: 5_000 });
@@ -188,12 +189,14 @@ test.describe("Trip list — search and destination filter", () => {
       await expect(destSelect).toBeVisible({ timeout: 10_000 });
 
       // Filter to show only the Thailand trip
-      await destSelect.selectOption({ value: "ໄທ (Thailand)" });
+      await destSelect.click();
+      await page.getByTestId("dest-option-TH").click();
       await expect(page.getByTestId(`trip-card-${thaiId}`)).toBeVisible({ timeout: 10_000 });
       await expect(page.getByTestId(`trip-card-${vientId}`)).toBeHidden({ timeout: 5_000 });
 
       // Reset to "all" (ທຸກປາຍທາງ)
-      await destSelect.selectOption({ value: "all" });
+      await destSelect.click();
+      await page.getByTestId("dest-option-all").click();
 
       // Both trips should be visible again
       await expect(page.getByTestId(`trip-card-${thaiId}`)).toBeVisible({ timeout: 10_000 });
@@ -257,7 +260,8 @@ test.describe("Trip list — search and destination filter", () => {
       //    disappears — proving the destination filter is NOT overridden by the
       //    active search. `destOnly` (matches destination but not search) also
       //    stays hidden.
-      await destSelect.selectOption({ value: "ໄທ (Thailand)" });
+      await destSelect.click();
+      await page.getByTestId("dest-option-TH").click();
       await expect(page.getByTestId(`trip-card-${bothId}`)).toBeVisible({ timeout: 10_000 });
       await expect(page.getByTestId(`trip-card-${nameOnlyId}`)).toBeHidden({ timeout: 5_000 });
       await expect(page.getByTestId(`trip-card-${destOnlyId}`)).toBeHidden({ timeout: 5_000 });

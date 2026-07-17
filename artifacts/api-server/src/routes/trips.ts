@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { desc, eq, asc, inArray, and, gte, lte, ilike, or, count, sql, isNull, isNotNull } from "drizzle-orm";
+import { desc, eq, asc, inArray, notInArray, and, gte, lte, ilike, or, count, sql, isNull, isNotNull } from "drizzle-orm";
 import { tripEvents } from "../lib/tripEvents";
 import {
   db,
@@ -17,7 +17,7 @@ import {
   type Trip,
   type User,
 } from "@workspace/db";
-import { getCountryCode } from "../constants/destinations";
+import { getCountryCode, DESTINATION_LIST } from "../constants/destinations";
 import {
   getTripRole,
   canSubmitTrip,
@@ -205,6 +205,13 @@ function parseListTripsQuery(q: Record<string, string | undefined>) {
   };
 }
 
+/**
+ * Special `destination` query value meaning "any domestic (non-overseas)
+ * destination". The client sends this for the single "ພາຍໃນ (Domestic)"
+ * filter option instead of a per-province value.
+ */
+export const DOMESTIC_DESTINATION_FILTER = "__domestic__";
+
 router.get("/trips", requireAuth, async (req, res): Promise<void> => {
   const user = req.appUser!;
   const parsed = parseListTripsQuery(req.query as Record<string, string | undefined>);
@@ -240,11 +247,27 @@ router.get("/trips", requireAuth, async (req, res): Promise<void> => {
   if (from) conditions.push(gte(tripsTable.startDate, from));
   if (to) conditions.push(lte(tripsTable.startDate, to));
   if (canSeeAll && department) conditions.push(eq(usersTable.department, department));
-  if (destination) conditions.push(eq(tripsTable.destination, destination));
+  if (destination === DOMESTIC_DESTINATION_FILTER) {
+    // "Domestic" = any destination that is not one of the overseas country
+    // labels (Lao provinces and legacy free-text destinations).
+    conditions.push(notInArray(tripsTable.destination, DESTINATION_LIST.map((d) => d.label)));
+  } else if (destination) {
+    conditions.push(eq(tripsTable.destination, destination));
+  }
   if (canSeeAll && ownerId) conditions.push(eq(tripsTable.ownerId, ownerId));
   if (searchQ) {
     const pattern = `%${searchQ}%`;
-    conditions.push(or(ilike(tripsTable.tripName, pattern), ilike(tripsTable.destination, pattern), ilike(tripsTable.projectCode, pattern))!);
+    conditions.push(
+      or(
+        ilike(tripsTable.tripName, pattern),
+        ilike(tripsTable.destination, pattern),
+        ilike(tripsTable.projectCode, pattern),
+        // Creator (owner) full name — usersTable is inner-joined on ownerId.
+        ilike(usersTable.fullName, pattern),
+        // Trip-leader name stored inside the participants JSON snapshot.
+        sql`EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(${tripsTable.participants}, '[]'::jsonb)) AS p WHERE p->>'role' = 'LEADER' AND p->>'userName' ILIKE ${pattern})`,
+      )!,
+    );
   }
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
@@ -260,7 +283,7 @@ router.get("/trips", requireAuth, async (req, res): Promise<void> => {
 
   const [trips, countRows] = await Promise.all([
     db
-      .select({ trip: tripsTable, ownerName: usersTable.fullName, myRole: tripCollaboratorsTable.role })
+      .select({ trip: tripsTable, ownerName: usersTable.fullName, ownerAvatarUrl: usersTable.avatarUrl, myRole: tripCollaboratorsTable.role })
       .from(tripsTable)
       .innerJoin(usersTable, eq(tripsTable.ownerId, usersTable.id))
       .leftJoin(
@@ -298,14 +321,39 @@ router.get("/trips", requireAuth, async (req, res): Promise<void> => {
     noBillCountByTrips(tripIds),
   ]);
 
+  // Which participant users have an uploaded avatar — lets the client render
+  // real photos in the card avatar stacks without probing per-user endpoints.
+  const participantUserIds = new Set<number>();
+  for (const { trip } of trips) {
+    for (const p of (trip.participants ?? [])) {
+      if (p.userId != null) participantUserIds.add(p.userId);
+    }
+  }
+  let participantAvatarIds = new Set<number>();
+  if (participantUserIds.size > 0) {
+    const avatarRows = await db
+      .select({ id: usersTable.id })
+      .from(usersTable)
+      .where(and(inArray(usersTable.id, Array.from(participantUserIds)), isNotNull(usersTable.avatarUrl)));
+    participantAvatarIds = new Set(avatarRows.map((r) => r.id));
+  }
+
   const totalPages = Math.max(1, Math.ceil(total / limit));
   res.json({
-    data: trips.map(({ trip, ownerName, myRole }) => ({
-      ...serializeTrip(trip, ownerName, budgetMap.get(trip.id) ?? 0, spentMap.get(trip.id) ?? 0, noBillCountMap.get(trip.id) ?? 0),
-      topCategory: topCatMap.get(trip.id) ?? null,
-      hasOverBudget: overBudgetMap.get(trip.id) ?? false,
-      myRole: (myRole ?? null) as "OWNER" | "EDITOR" | "VIEWER" | null,
-    })),
+    data: trips.map(({ trip, ownerName, ownerAvatarUrl, myRole }) => {
+      const serialized = serializeTrip(trip, ownerName, budgetMap.get(trip.id) ?? 0, spentMap.get(trip.id) ?? 0, noBillCountMap.get(trip.id) ?? 0);
+      return {
+        ...serialized,
+        participants: serialized.participants?.map((p) => ({
+          ...p,
+          hasAvatar: p.userId != null && participantAvatarIds.has(p.userId),
+        })),
+        ownerHasAvatar: ownerAvatarUrl != null,
+        topCategory: topCatMap.get(trip.id) ?? null,
+        hasOverBudget: overBudgetMap.get(trip.id) ?? false,
+        myRole: (myRole ?? null) as "OWNER" | "EDITOR" | "VIEWER" | null,
+      };
+    }),
     pagination: {
       page,
       limit,

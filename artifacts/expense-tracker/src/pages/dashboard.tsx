@@ -5,7 +5,8 @@ import { useGetDashboard, getGetDashboardQueryKey, useGetCurrentUser, getGetCurr
 import { format } from "date-fns";
 import { parseLocalDate } from "@/lib/date";
 import { Link } from "wouter";
-import { Plus, Plane, MapPin, Calendar, TrendingUp, Clock, Wallet, AlertTriangle, CheckCircle, Banknote, BarChart3, ChevronRight, Crown, Users, RefreshCw } from "lucide-react";
+import { Plus, Plane, MapPin, Calendar, TrendingUp, Clock, Wallet, AlertTriangle, CheckCircle, Banknote, BarChart3, ChevronRight, Crown, Users, RefreshCw, Search } from "lucide-react";
+import TripPeopleRow from "@/components/TripPeopleRow";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import CreateTripModal from "@/components/CreateTripModal";
@@ -150,6 +151,7 @@ export default function Dashboard() {
   });
 
   const [tab, setTab] = useState<TripFilterStatus>("all");
+  const [searchQ, setSearchQ] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
 
   const isLoading = summaryLoading || tripsLoading;
@@ -250,9 +252,14 @@ export default function Dashboard() {
   const pendingCount =
     summary.statusBreakdown?.find((s) => s.status === "SUBMITTED")?.count ?? 0;
 
-  const filteredTrips = allTrips.filter(
-    (t) => tab === "all" || t.status === tab
-  );
+  const tripQ = searchQ.trim().toLowerCase();
+  const filteredTrips = allTrips.filter((t) => {
+    if (tab !== "all" && t.status !== tab) return false;
+    if (!tripQ) return true;
+    const leader = t.participants?.find((p) => p.role === "LEADER");
+    return [t.tripName, t.destination, t.projectCode, t.ownerName, leader?.userName]
+      .some((v) => (v ?? "").toLowerCase().includes(tripQ));
+  });
 
   // ── Action Center ─────────────────────────────────────────────────────────
   const rejectedTrips = allTrips.filter((t) => t.status === "REJECTED");
@@ -722,6 +729,18 @@ export default function Dashboard() {
           </Link>
         </div>
 
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+          <input
+            type="text"
+            data-testid="input-dashboard-trip-search"
+            value={searchQ}
+            onChange={(e) => setSearchQ(e.target.value)}
+            placeholder={t.tripsList.searchPlaceholder}
+            className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-card border border-border text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40 transition-colors"
+          />
+        </div>
+
         <div className="flex gap-2 overflow-x-auto pb-0.5 scrollbar-none">
           {FILTER_TABS.map((ft) => (
             <button
@@ -784,6 +803,8 @@ export default function Dashboard() {
                           {format(parseLocalDate(trip.startDate), "dd MMM")} → {format(parseLocalDate(trip.endDate), "dd MMM yyyy")}
                         </span>
                       </div>
+
+                      <TripPeopleRow trip={trip} />
 
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">

@@ -158,6 +158,8 @@ export interface TripParticipant {
   isExternalGuest?: boolean | null;
   /** @nullable */
   nickName?: string | null;
+  /** Whether this participant user has an uploaded avatar (list endpoint only). */
+  hasAvatar?: boolean;
   /** @nullable */
   gender?: string | null;
 }
@@ -188,6 +190,8 @@ export interface Trip {
   perDiemEnabled?: boolean;
   topCategory?: TripTopCategory;
   participants?: TripParticipant[];
+  /** Whether the trip owner (creator) has an uploaded avatar (list endpoint only). */
+  ownerHasAvatar?: boolean;
   /** Role of the current authenticated user on this trip */
   myRole?: 'OWNER' | 'EDITOR' | 'VIEWER' | null;
   hasOverBudget?: boolean;
