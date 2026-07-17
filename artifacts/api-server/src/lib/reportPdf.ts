@@ -133,6 +133,30 @@ function wrapText(font: PDFFont, text: string, size: number, maxWidth: number): 
   return lines.length > 0 ? lines : [""];
 }
 
+// Lao labels for trip status codes — mirrors the web app's TRIP_STATUS_CONFIG
+// (artifacts/expense-tracker/src/lib/tripStatus.ts). Unknown codes fall back
+// to the raw code so nothing is silently dropped.
+const STATUS_LAO: Record<string, string> = {
+  DRAFT: "ຮ່າງ",
+  ACTIVE: "ກຳລັງເດີນທາງ",
+  SUBMITTED: "ລໍຖ້າອະນຸມັດ",
+  APPROVED: "ລໍຖ້າສະສາງ",
+  CLEARED: "ສະສາງສຳເລັດ",
+  REJECTED: "ຕ້ອງແກ້ໄຂ",
+};
+
+function statusLao(status: string | null | undefined): string {
+  if (!status) return "";
+  return STATUS_LAO[status] ?? status;
+}
+
+function formatHistoryTimestamp(value: Date | string | null | undefined): string {
+  if (value == null) return "";
+  return value instanceof Date
+    ? value.toISOString().replace("T", " ").substring(0, 16)
+    : String(value).substring(0, 16);
+}
+
 function sectionHeader(ctx: DrawCtx, title: string): void {
   ensureSpace(ctx, 30);
   ctx.page.drawRectangle({
@@ -577,16 +601,24 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   sectionHeader(ctx, "5. ປະຫວັດສະຖານະ");
 
   if (statusHistory.length === 0) {
-    ensureSpace(ctx, 14);
-    drawText(ctx, "ບໍ່ມີປະຫວັດສະຖານະ", MARGIN + 4, { size: 9, color: rgb(0.5, 0.5, 0.5) });
-    ctx.y -= 14;
+    // Legacy trips created before initial-status rows were recorded have no
+    // history rows at all. Synthesize the creation event from the trip row so
+    // the section is never empty.
+    ensureSpace(ctx, 13);
+    const createdTs = formatHistoryTimestamp(trip.createdAt as Date | string | null | undefined);
+    const line = `${createdTs}  ສ້າງແຜນ (${statusLao(trip.status)})  ໂດຍ ${ownerName ?? ""}`;
+    drawText(ctx, line, MARGIN + 4, { size: 8 });
+    ctx.y -= 13;
   } else {
     for (const h of statusHistory) {
       ensureSpace(ctx, 13);
-      const ts = h.createdAt instanceof Date
-        ? h.createdAt.toISOString().replace("T", " ").substring(0, 16)
-        : String(h.createdAt).substring(0, 16);
-      const line = `${ts}  ${h.fromStatus} -> ${h.toStatus}  ໂດຍ ${h.changedByName ?? ""}${h.note ? "  ໝາຍເຫດ: " + h.note : ""}`;
+      const ts = formatHistoryTimestamp(h.createdAt);
+      // fromStatus === toStatus is the creation-row convention (the initial
+      // status recorded when the trip was created).
+      const event = h.fromStatus === h.toStatus
+        ? `ສ້າງແຜນ (${statusLao(h.toStatus)})`
+        : `${statusLao(h.fromStatus)} -> ${statusLao(h.toStatus)}`;
+      const line = `${ts}  ${event}  ໂດຍ ${h.changedByName ?? ""}${h.note ? "  ໝາຍເຫດ: " + h.note : ""}`;
       drawText(ctx, line, MARGIN + 4, { size: 8 });
       ctx.y -= 13;
     }

@@ -16,7 +16,9 @@
  *
  * DB call sequence for POST /api/trips:
  *   insert #1  → tripsTable INSERT … RETURNING  → new trip row
- *   insert #2  → budgetCategoriesTable INSERT    (only when categories provided)
+ *   insert #2  → tripStatusHistoryTable INSERT   (initial "created as X" row)
+ *   insert #3  → tripCollaboratorsTable INSERT   (OWNER seed)
+ *   insert #4  → budgetCategoriesTable INSERT    (only when categories provided)
  */
 
 import type { DbMockModule } from "./helpers/dbMock";
@@ -41,6 +43,7 @@ const state = vi.hoisted(() => ({
 
   // Spy captures
   insertedTripValues: null as unknown,
+  insertedHistoryValues: null as unknown,
   insertedCategoryValues: null as unknown,
 
   // Call counters reset in beforeEach
@@ -187,13 +190,21 @@ vi.mock("@workspace/db", () => ({
             };
           }
           if (state.insertCallCount === 2) {
-            // collaborator insert (onConflictDoNothing, no returning)
+            // initial status-history insert
+            state.insertedHistoryValues = values;
             return {
               returning: () => Promise.resolve([]),
               onConflictDoNothing: () => Promise.resolve(),
             };
           }
           if (state.insertCallCount === 3) {
+            // collaborator insert (onConflictDoNothing, no returning)
+            return {
+              returning: () => Promise.resolve([]),
+              onConflictDoNothing: () => Promise.resolve(),
+            };
+          }
+          if (state.insertCallCount === 4) {
             state.insertedCategoryValues = values;
             return {
               // INSERT … RETURNING {id} — hands back one id per input row, in
@@ -316,6 +327,7 @@ describe("POST /api/trips", () => {
     state.insertCallCount = 0;
     state.tripRow = makeTripRow();
     state.insertedTripValues = null;
+    state.insertedHistoryValues = null;
     state.insertedCategoryValues = null;
     state.budgetByTripsArgs = null;
     state.requestingUser = {
@@ -360,6 +372,37 @@ describe("POST /api/trips", () => {
     });
   });
 
+  it("records an initial status-history row (fromStatus === toStatus) with the creator", async () => {
+    const res = await request(app).post(POST_ROUTE).send(VALID_BODY);
+
+    expect(res.status).toBe(201);
+    expect(state.insertedHistoryValues).toMatchObject({
+      tripId: 7,
+      fromStatus: "DRAFT",
+      toStatus: "DRAFT",
+      changedById: 1,
+      changedByName: "Test User",
+      note: null,
+    });
+  });
+
+  it("records the initial status-history row as ACTIVE for ACTIVE-created trips", async () => {
+    state.tripRow = makeTripRow({ status: "ACTIVE" });
+
+    const res = await request(app)
+      .post(POST_ROUTE)
+      .send({ ...VALID_BODY, status: "ACTIVE" });
+
+    expect(res.status).toBe(201);
+    expect(state.insertedHistoryValues).toMatchObject({
+      tripId: 7,
+      fromStatus: "ACTIVE",
+      toStatus: "ACTIVE",
+      changedById: 1,
+      changedByName: "Test User",
+    });
+  });
+
   it("calls budgetByTrips with the new trip's id", async () => {
     await request(app).post(POST_ROUTE).send(VALID_BODY);
 
@@ -390,8 +433,9 @@ describe("POST /api/trips", () => {
     const res = await request(app).post(POST_ROUTE).send(body);
 
     expect(res.status).toBe(201);
-    // insert #3 should have been called with the category rows (insert #2 is the collaborator row)
-    expect(state.insertCallCount).toBe(3);
+    // insert #4 should have been called with the category rows
+    // (insert #2 is the initial status-history row, #3 the collaborator row)
+    expect(state.insertCallCount).toBe(4);
     expect(state.insertedCategoryValues).toMatchObject([
       { tripId: 7, categoryName: "Accommodation", subItem: null, allocatedAmount: 3000000, currency: "LAK" },
       { tripId: 7, categoryName: "Meals", subItem: null, allocatedAmount: 1000000, currency: "LAK" },
@@ -404,8 +448,9 @@ describe("POST /api/trips", () => {
       .send({ ...VALID_BODY, categories: [] });
 
     expect(res.status).toBe(201);
-    // Trip insert (#1) + collaborator seed insert (#2); no categories insert
-    expect(state.insertCallCount).toBe(2);
+    // Trip insert (#1) + initial history insert (#2) + collaborator seed
+    // insert (#3); no categories insert
+    expect(state.insertCallCount).toBe(3);
   });
 
   // -------------------------------------------------------------------------

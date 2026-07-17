@@ -356,19 +356,42 @@ describe("buildTripPdf — participants & status history", () => {
 
       await buildTripPdf(1);
 
-      // Date instance → "YYYY-MM-DD HH:MM" with note appended.
-      expect(drewLineContaining("2026-01-01 08:30", "DRAFT -> ACTIVE", "ໂດຍ Alice", "ໝາຍເຫດ: Trip started")).toBe(true);
+      // Date instance → "YYYY-MM-DD HH:MM"; statuses render as Lao labels
+      // with note appended.
+      expect(drewLineContaining("2026-01-01 08:30", "ຮ່າງ -> ກຳລັງເດີນທາງ", "ໂດຍ Alice", "ໝາຍເຫດ: Trip started")).toBe(true);
       // String timestamp → first 16 chars kept as-is; no note suffix.
-      expect(drewLineContaining("2026-01-05T17:00", "ACTIVE -> SUBMITTED", "ໂດຍ Bob")).toBe(true);
-      expect(state.drawnTexts.some((t) => t.includes("ACTIVE -> SUBMITTED") && t.includes("ໝາຍເຫດ:"))).toBe(false);
+      expect(drewLineContaining("2026-01-05T17:00", "ກຳລັງເດີນທາງ -> ລໍຖ້າອະນຸມັດ", "ໂດຍ Bob")).toBe(true);
+      expect(state.drawnTexts.some((t) => t.includes("ກຳລັງເດີນທາງ -> ລໍຖ້າອະນຸມັດ") && t.includes("ໝາຍເຫດ:"))).toBe(false);
+      // No raw English status codes leak through.
+      expect(state.drawnTexts.some((t) => t.includes("DRAFT") || t.includes("SUBMITTED"))).toBe(false);
     });
 
-    it("draws 'No status history available.' when there is no history", async () => {
+    it("renders a fromStatus === toStatus row as a creation line", async () => {
+      state.statusHistory = [
+        {
+          createdAt: new Date("2026-01-01T07:00:00Z"),
+          fromStatus: "ACTIVE",
+          toStatus: "ACTIVE",
+          changedByName: "Alice",
+          note: null,
+        },
+      ];
+
+      await buildTripPdf(1);
+
+      expect(drewLineContaining("2026-01-01 07:00", "ສ້າງແຜນ (ກຳລັງເດີນທາງ)", "ໂດຍ Alice")).toBe(true);
+      expect(state.drawnTexts.some((t) => t.includes("->"))).toBe(false);
+    });
+
+    it("synthesizes a creation line from the trip row when there is no history", async () => {
       state.statusHistory = [];
 
       await buildTripPdf(1);
 
-      expect(state.drawnTexts).toContain("ບໍ່ມີປະຫວັດສະຖານະ");
+      // Legacy trips without any history rows: show trip creation (owner +
+      // Lao label of the current status) instead of an empty-state message.
+      expect(state.drawnTexts).not.toContain("ບໍ່ມີປະຫວັດສະຖານະ");
+      expect(drewLineContaining("ສ້າງແຜນ (ກຳລັງເດີນທາງ)", "ໂດຍ Owner")).toBe(true);
     });
   });
 

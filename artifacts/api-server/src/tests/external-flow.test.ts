@@ -59,6 +59,7 @@ const state = vi.hoisted(() => ({
     dailyExpensesTable: [] as Row[],
     attachmentsTable: [] as Row[],
     usersTable: [] as Row[],
+    tripStatusHistoryTable: [] as Row[],
   } as Record<string, Row[]>,
   seq: {} as Record<string, number>,
   // Upload object paths that should be treated as missing from storage (no
@@ -526,7 +527,15 @@ vi.mock("@workspace/db", () => {
     advanceCashSubCategoriesTable: {},
     overseasAllowancesTable: {},
     perDiemRecordsTable: {},
-    tripStatusHistoryTable: {},
+    tripStatusHistoryTable: makeTable("tripStatusHistoryTable", [
+      "id",
+      "tripId",
+      "fromStatus",
+      "toStatus",
+      "changedById",
+      "changedByName",
+      "note",
+    ]),
     tripSettlementsTable: {},
     tripCodeSequencesTable: {},
     exchangeLogsTable: {},
@@ -622,6 +631,7 @@ describe("external-user trip flow", () => {
     state.store.dailyExpensesTable = [];
     state.store.attachmentsTable = [];
     state.store.usersTable = [];
+    state.store.tripStatusHistoryTable = [];
     state.seq = {};
     state.missingObjects.clear();
     state.deletedObjects = [];

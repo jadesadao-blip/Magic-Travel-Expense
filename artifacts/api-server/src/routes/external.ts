@@ -15,6 +15,7 @@ import {
   attachmentsTable,
   usersTable,
   externalExchangesTable,
+  tripStatusHistoryTable,
 } from "@workspace/db";
 import {
   CreateExternalTripBody,
@@ -495,6 +496,18 @@ router.post(
           throw insertErr;
         }
       }
+
+      // Initial status-history row: external plans are created directly as
+      // ACTIVE, so record the creation event (fromStatus === toStatus marks a
+      // creation row for renderers).
+      await db.insert(tripStatusHistoryTable).values({
+        tripId: trip!.id,
+        fromStatus: "ACTIVE",
+        toStatus: "ACTIVE",
+        changedById: req.appUser!.id,
+        changedByName: req.appUser!.fullName,
+        note: null,
+      });
 
       await db
         .insert(tripCollaboratorsTable)

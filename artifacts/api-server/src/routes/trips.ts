@@ -426,6 +426,19 @@ router.post("/trips", requireAuth, async (req, res): Promise<void> => {
     })
     .returning();
 
+  // Record the initial status in the history so the "created as X" event is
+  // always visible (PDF Status History section, in-app timeline), even for
+  // trips created directly in a non-DRAFT status. Convention: fromStatus ===
+  // toStatus marks a creation row (renderers show it as "created as X").
+  await db.insert(tripStatusHistoryTable).values({
+    tripId: trip.id,
+    fromStatus: trip.status,
+    toStatus: trip.status,
+    changedById: req.appUser!.id,
+    changedByName: req.appUser!.fullName,
+    note: null,
+  });
+
   // Seed the OWNER collaborator row for new trips
   await db
     .insert(tripCollaboratorsTable)
