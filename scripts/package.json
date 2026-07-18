@@ -19,6 +19,7 @@
     "backfill-perdiem-traveller-category": "tsx ./src/backfill-perdiem-traveller-category.ts",
     "backfill-budget-row-participant-id": "tsx ./src/backfill-budget-row-participant-id.ts",
     "backfill-flight-visa-participant-id": "tsx ./src/backfill-flight-visa-participant-id.ts",
+    "backfill-trip-creation-history": "tsx ./src/backfill-trip-creation-history.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "check": "tsc -p tsconfig.json --noEmit && vitest run && node lint-perdiem-matcher.mjs src ../lib",
     "test": "vitest run",

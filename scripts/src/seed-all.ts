@@ -8,6 +8,8 @@
  *   6. Per-diem & per-person budget-row participant_user_id healing backfill (idempotent)
  *   7. Per-diem traveller-category healing backfill — re-points auto per-diem
  *      expenses onto each traveller's own budget row (idempotent)
+ *   10. Trip creation status-history backfill — inserts the fromStatus===toStatus
+ *      creation row for legacy trips with zero history rows (idempotent)
  *
  * Safe to re-run on every republish. All operations are idempotent.
  *
@@ -23,6 +25,7 @@ import { backfill as backfillBudgetRowParticipantId } from "./backfill-budget-ro
 import { backfill as backfillPerDiemTravellerCategory } from "./backfill-perdiem-traveller-category";
 import { backfill as backfillPreTripExpenses } from "./backfill-pretrip-expenses";
 import { backfill as backfillOrphanedExpenseCategory } from "./backfill-orphaned-expense-category";
+import { backfill as backfillTripCreationHistory } from "./backfill-trip-creation-history";
 
 // ── 1. Stale-row cleanup ───────────────────────────────────────────────────────
 
@@ -334,6 +337,13 @@ async function main() {
       console.log(`    trip #${s.tripId} (${s.orphanCount} orphan(s)): ${s.reason}`);
     }
   }
+
+  console.log("\n🩹 Step 10/10 — Trip creation status-history backfill");
+  const creationHistory = await backfillTripCreationHistory();
+  console.log(
+    `  ✓ Creation-history backfill: ${creationHistory.inserted} creation row(s) inserted ` +
+      `for ${creationHistory.found} history-less trip(s), ${creationHistory.failed} failed`,
+  );
 
   console.log("\n═══════════════════════════════════════════════════════");
   console.log("  ✅  All seeds complete — safe to serve traffic");
