@@ -1820,7 +1820,7 @@ export default function TripDetailScreen() {
                   return safeTs(a.createdAt) - safeTs(b.createdAt);
                 })
             ).map((item, idx, sorted) => (
-              <View key={item.id}>
+              <View key={item.id} testID={`history-item-${item.id}`}>
                 {idx > 0 && (
                   <View style={{ height: 1, backgroundColor: colors.border + "33", marginVertical: 0 }} />
                 )}
