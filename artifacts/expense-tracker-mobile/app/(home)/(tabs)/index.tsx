@@ -56,11 +56,12 @@ function statusColor(
   colors: ReturnType<typeof import("@/hooks/useColors").useColors>
 ): string {
   switch (status) {
-    case "ACTIVE":    return "#3b82f6";
-    case "SUBMITTED": return colors.warning;
-    case "APPROVED":  return "#ca8a04";
-    case "CLEARED":   return colors.success;
-    case "REJECTED":  return colors.destructive ?? "#ef4444";
+    case "ACTIVE":    return colors.statusActive;
+    case "SUBMITTED": return colors.statusSubmitted;
+    case "APPROVED":  return colors.statusApproved;
+    case "CLEARED":   return colors.statusCleared;
+    case "REJECTED":  return colors.statusRejected;
+    case "DRAFT":     return colors.statusDraft;
     default:          return colors.mutedForeground;
   }
 }
@@ -208,8 +209,8 @@ function TripCard({
           style={[
             s.topCategoryBadge,
             trip.topCategory.pct >= 80
-              ? { backgroundColor: `${colors.warning}1A` }
-              : { backgroundColor: `${colors.primary}1A` },
+              ? { backgroundColor: colors.warningSoft }
+              : { backgroundColor: colors.primarySoft },
           ]}
         >
           <Text
@@ -217,7 +218,7 @@ function TripCard({
               s.topCategoryText,
               trip.topCategory.pct >= 80
                 ? { color: colors.warning }
-                : { color: colors.primary },
+                : { color: colors.primaryText },
             ]}
             numberOfLines={1}
           >
@@ -228,7 +229,7 @@ function TripCard({
               s.topCategoryPct,
               trip.topCategory.pct >= 80
                 ? { color: colors.warning }
-                : { color: colors.primary },
+                : { color: colors.primaryText },
             ]}
           >
             {trip.topCategory.pct}%
@@ -265,11 +266,11 @@ function TripCard({
                 disabled={isTransitioning}
               >
                 {isTransitioning ? (
-                  <ActivityIndicator size="small" color="#fff" />
+                  <ActivityIndicator size="small" color={colors.successForeground} />
                 ) : (
-                  <Feather name="check" size={13} color="#fff" />
+                  <Feather name="check" size={13} color={colors.successForeground} />
                 )}
-                <Text style={s.actionBtnText}>{home.approve}</Text>
+                <Text style={[s.actionBtnText, { color: colors.successForeground }]}>{home.approve}</Text>
               </Pressable>
               <Pressable
                 testID={`btn-reject-trip-${trip.id}`}
@@ -284,8 +285,8 @@ function TripCard({
                 }}
                 disabled={isTransitioning}
               >
-                <Feather name="x" size={13} color="#fff" />
-                <Text style={s.actionBtnText}>{home.reject}</Text>
+                <Feather name="x" size={13} color={colors.destructiveForeground} />
+                <Text style={[s.actionBtnText, { color: colors.destructiveForeground }]}>{home.reject}</Text>
               </Pressable>
             </>
           )}
@@ -304,11 +305,11 @@ function TripCard({
               disabled={isTransitioning}
             >
               {isTransitioning ? (
-                <ActivityIndicator size="small" color="#fff" />
+                <ActivityIndicator size="small" color={colors.warningForeground} />
               ) : (
-                <Feather name="check-circle" size={13} color="#fff" />
+                <Feather name="check-circle" size={13} color={colors.warningForeground} />
               )}
-              <Text style={s.actionBtnText}>{home.clear}</Text>
+              <Text style={[s.actionBtnText, { color: colors.warningForeground }]}>{home.clear}</Text>
             </Pressable>
           )}
         </View>
@@ -770,7 +771,7 @@ export default function TripsScreen() {
           <RefreshControl
             refreshing={isRefetching}
             onRefresh={refetch}
-            tintColor={colors.primary}
+            tintColor={colors.primaryText}
           />
         }
         onEndReached={() => {
@@ -783,7 +784,7 @@ export default function TripsScreen() {
           isFetchingNextPage ? (
             <ActivityIndicator
               size="small"
-              color={colors.primary}
+              color={colors.primaryText}
               style={{ paddingVertical: 16 }}
             />
           ) : null
@@ -858,7 +859,7 @@ export default function TripsScreen() {
           behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
           <Pressable
-            style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.45)" }}
+            style={{ flex: 1, backgroundColor: colors.overlay }}
             onPress={handleRejectCancel}
           />
           <View
@@ -968,7 +969,7 @@ export default function TripsScreen() {
                   style={{
                     fontFamily: "NotoSansLao_500Medium",
                     fontSize: 15,
-                    color: "#fff",
+                    color: colors.destructiveForeground,
                   }}
                 >
                   {home.reject}
@@ -1012,7 +1013,7 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       height: 52,
       backgroundColor: colors.primary,
       borderRadius: 999,
-      shadowColor: "#000",
+      shadowColor: colors.shadow,
       shadowOffset: { width: 0, height: 4 },
       shadowOpacity: 0.3,
       shadowRadius: 8,
@@ -1197,7 +1198,7 @@ function cardStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       gap: 4,
       marginTop: 2,
       alignSelf: "flex-start",
-      backgroundColor: `${colors.destructive}1A`,
+      backgroundColor: colors.destructiveSoft,
       borderRadius: 6,
       paddingHorizontal: 7,
       paddingVertical: 3,
@@ -1251,12 +1252,13 @@ function cardStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       backgroundColor: colors.destructive,
     },
     actionBtnClear: {
-      backgroundColor: "#ca8a04",
+      backgroundColor: colors.warning,
     },
+    // Color is supplied per-button, since each action sits on a different
+    // filled surface and needs that fill's own foreground token.
     actionBtnText: {
       fontFamily: "NotoSansLao_600SemiBold",
       fontSize: 13,
-      color: "#fff",
     },
   });
 }
@@ -1308,7 +1310,7 @@ function headerStyles(colors: ReturnType<typeof import("@/hooks/useColors").useC
     role: {
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 11,
-      color: colors.primary,
+      color: colors.primaryText,
       marginTop: 1,
     },
     bell: {
@@ -1338,7 +1340,7 @@ function headerStyles(colors: ReturnType<typeof import("@/hooks/useColors").useC
     bellBadgeText: {
       fontFamily: "Inter_700Bold",
       fontSize: 9,
-      color: "#fff",
+      color: colors.destructiveForeground,
     },
     summaryCard: {
       flexDirection: "row",
@@ -1407,7 +1409,7 @@ function headerStyles(colors: ReturnType<typeof import("@/hooks/useColors").useC
       flexDirection: "row",
       alignItems: "center",
       gap: 10,
-      backgroundColor: `${colors.warning}1A`,
+      backgroundColor: colors.warningSoft,
       borderWidth: 1,
       borderColor: `${colors.warning}40`,
       borderRadius: colors.radius,
@@ -1475,7 +1477,7 @@ function headerStyles(colors: ReturnType<typeof import("@/hooks/useColors").useC
     quickBadgeText: {
       fontFamily: "Inter_700Bold",
       fontSize: 9,
-      color: "#fff",
+      color: colors.destructiveForeground,
     },
     quickLabel: {
       fontFamily: "NotoSansLao_500Medium",

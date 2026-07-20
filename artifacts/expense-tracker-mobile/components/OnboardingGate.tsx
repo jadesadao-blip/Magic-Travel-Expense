@@ -141,7 +141,7 @@ export default function OnboardingGate() {
           showsVerticalScrollIndicator={false}
         >
           <View style={s.iconWrap}>
-            <Feather name="user-check" size={28} color={colors.primary} />
+            <Feather name="user-check" size={28} color={colors.primaryText} />
           </View>
           <Text style={s.title}>{strings.accountTypeTitle}</Text>
           <Text style={s.subtitle}>{strings.accountTypeSubtitle}</Text>
@@ -151,8 +151,8 @@ export default function OnboardingGate() {
             onPress={() => setAccountType("EMPLOYEE")}
             testID="onboarding-choose-employee"
           >
-            <View style={[s.choiceIconWrap, { backgroundColor: `${colors.primary}1A` }]}>
-              <Feather name="briefcase" size={20} color={colors.primary} />
+            <View style={[s.choiceIconWrap, { backgroundColor: colors.primarySoft }]}>
+              <Feather name="briefcase" size={20} color={colors.primaryText} />
             </View>
             <View style={s.choiceTextWrap}>
               <Text style={s.choiceTitle}>{strings.employeeOption}</Text>
@@ -166,8 +166,8 @@ export default function OnboardingGate() {
             onPress={() => setAccountType("EXTERNAL")}
             testID="onboarding-choose-external"
           >
-            <View style={[s.choiceIconWrap, { backgroundColor: "#F59E0B1A" }]}>
-              <Feather name="user" size={20} color="#F59E0B" />
+            <View style={[s.choiceIconWrap, { backgroundColor: colors.warningSoft }]}>
+              <Feather name="user" size={20} color={colors.warning} />
             </View>
             <View style={s.choiceTextWrap}>
               <Text style={s.choiceTitle}>{strings.externalOption}</Text>
@@ -191,7 +191,7 @@ export default function OnboardingGate() {
         showsVerticalScrollIndicator={false}
       >
         <View style={s.iconWrap}>
-          <Feather name="user-check" size={28} color={colors.primary} />
+          <Feather name="user-check" size={28} color={colors.primaryText} />
         </View>
         <Text style={s.title}>{strings.title}</Text>
         <Text style={s.subtitle}>{strings.subtitle}</Text>
@@ -270,7 +270,7 @@ function styles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>
       width: 56,
       height: 56,
       borderRadius: 28,
-      backgroundColor: `${colors.primary}1A`,
+      backgroundColor: colors.primarySoft,
       alignItems: "center",
       justifyContent: "center",
       marginBottom: 16,

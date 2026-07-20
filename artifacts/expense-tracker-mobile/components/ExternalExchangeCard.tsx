@@ -541,15 +541,15 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       paddingVertical: 6,
     },
     chipActive: {
-      borderColor: colors.primary,
-      backgroundColor: `${colors.primary}1A`,
+      borderColor: colors.primaryBorder,
+      backgroundColor: colors.primarySoft,
     },
     chipText: {
       fontSize: 12,
       color: colors.foreground,
     },
     chipTextActive: {
-      color: colors.primary,
+      color: colors.primaryText,
       fontWeight: "600",
     },
     balanceChip: {
@@ -559,7 +559,7 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       paddingVertical: 5,
     },
     balanceChipNegative: {
-      backgroundColor: `${colors.destructive}1A`,
+      backgroundColor: colors.destructiveSoft,
     },
     balanceChipText: {
       fontSize: 12,

@@ -85,6 +85,10 @@ export function ReceiptViewerModal({ objectPath, fileType, onClose }: Props) {
     }
   }
 
+  // Intentionally scheme-independent. This is a full-screen media viewer, not a
+  // scrim over app chrome: the near-opaque black canvas is what makes a receipt
+  // photo legible, and every label/icon below is white *because* it sits on that
+  // canvas. Swapping these for light-mode tokens would put black ink on black.
   const s = StyleSheet.create({
     overlay: {
       flex: 1,

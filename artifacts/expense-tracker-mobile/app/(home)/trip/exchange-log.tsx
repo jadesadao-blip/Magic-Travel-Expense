@@ -138,9 +138,9 @@ function LogRow({
         }}
       >
         {isDeleting ? (
-          <ActivityIndicator size="small" color={colors.primary} />
+          <ActivityIndicator size="small" color={colors.primaryText} />
         ) : (
-          <Feather name="repeat" size={18} color={colors.primary} />
+          <Feather name="repeat" size={18} color={colors.primaryText} />
         )}
       </View>
 
@@ -169,7 +169,7 @@ function LogRow({
                 justifyContent: "center",
               }}
             >
-              <Feather name="camera" size={11} color={colors.primary} />
+              <Feather name="camera" size={11} color={colors.primaryText} />
             </View>
           ) : null}
         </View>
@@ -304,7 +304,7 @@ export default function ExchangeLogScreen() {
   if (isLoading) {
     return (
       <View style={s.center}>
-        <ActivityIndicator color={colors.primary} size="large" />
+        <ActivityIndicator color={colors.primaryText} size="large" />
       </View>
     );
   }
@@ -320,7 +320,7 @@ export default function ExchangeLogScreen() {
           <RefreshControl
             refreshing={isRefetching}
             onRefresh={refetch}
-            tintColor={colors.primary}
+            tintColor={colors.primaryText}
           />
         }
       >

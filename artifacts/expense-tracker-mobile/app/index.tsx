@@ -90,7 +90,7 @@ export default function Index() {
   if (!isLoaded) {
     return (
       <View style={s.loading}>
-        <ActivityIndicator color={colors.primary} />
+        <ActivityIndicator color={colors.primaryText} />
       </View>
     );
   }
@@ -976,7 +976,7 @@ export default function Index() {
                           <ActivityIndicator
                             size="small"
                             color={
-                              isActive ? colors.primaryForeground : colors.primary
+                              isActive ? colors.primaryForeground : colors.primaryText
                             }
                           />
                         ) : (
@@ -1153,7 +1153,7 @@ function styles(colors: ReturnType<typeof useColors>) {
     secondaryLink: {
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 13,
-      color: colors.primary,
+      color: colors.primaryText,
       paddingVertical: 6,
     },
     dividerRow: {
@@ -1217,7 +1217,7 @@ function styles(colors: ReturnType<typeof useColors>) {
     },
     devButton: {
       borderWidth: 1,
-      borderColor: colors.primary,
+      borderColor: colors.primaryBorder,
       borderRadius: colors.radiusInput,
       paddingVertical: 6,
       paddingHorizontal: 12,
@@ -1230,7 +1230,7 @@ function styles(colors: ReturnType<typeof useColors>) {
     devButtonLabel: {
       fontFamily: "Inter_600SemiBold",
       fontSize: 10,
-      color: colors.primary,
+      color: colors.primaryText,
       letterSpacing: 0.5,
     },
     devButtonLabelActive: {
@@ -1239,7 +1239,7 @@ function styles(colors: ReturnType<typeof useColors>) {
     devButtonLao: {
       fontFamily: "NotoSansLao_400Regular",
       fontSize: 11,
-      color: colors.primary,
+      color: colors.primaryText,
       marginTop: 2,
     },
     devButtonLaoActive: {

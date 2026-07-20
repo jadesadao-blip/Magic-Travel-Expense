@@ -54,3 +54,7 @@ playwright/.cache/
 .local/
 *.tsbuildinfo.*
 .tsbuildinfo.*
+# Runtime caches the Replit container writes into the repo root. `.config`
+# alone is ~95 MB of Chromium profile data and must never be committed.
+.config/
+.upm/

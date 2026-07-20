@@ -242,7 +242,7 @@ export function ExternalShareSheet({ visible, tripId, onClose }: Props) {
                           </Text>
                         )}
                       </View>
-                      <Feather name="plus" size={16} color={colors.primary} />
+                      <Feather name="plus" size={16} color={colors.primaryText} />
                     </Pressable>
                   ))
                 )}
@@ -251,7 +251,7 @@ export function ExternalShareSheet({ visible, tripId, onClose }: Props) {
 
             <Text style={s.sectionLabel}>{t.shareAccessList}</Text>
             {isLoading ? (
-              <ActivityIndicator color={colors.primary} style={{ marginVertical: 12 }} />
+              <ActivityIndicator color={colors.primaryText} style={{ marginVertical: 12 }} />
             ) : (
               <View style={{ gap: 8 }} testID="external-share-list">
                 {(shares ?? []).map((sh) => (
@@ -314,7 +314,7 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
   return StyleSheet.create({
     overlay: {
       flex: 1,
-      backgroundColor: "rgba(0,0,0,0.4)",
+      backgroundColor: colors.overlay,
       justifyContent: "flex-end",
     },
     sheet: {
@@ -428,7 +428,7 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
     avatarText: {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 11,
-      color: colors.primary,
+      color: colors.primaryText,
     },
     rowName: {
       fontFamily: "NotoSansLao_500Medium",

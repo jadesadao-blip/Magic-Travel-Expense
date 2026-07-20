@@ -20,13 +20,15 @@ import { ActionSheetProvider } from "@expo/react-native-action-sheet";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useState } from "react";
-import { Platform } from "react-native";
+import { Platform, StatusBar, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AnimatedSplash } from "@/components/AnimatedSplash";
 import { LanguageProvider } from "@/i18n";
+import { ThemeProvider } from "@/theme/ThemeProvider";
+import { useColors } from "@/hooks/useColors";
 import { injectWebFonts } from "@/constants/webFonts";
 import { installDefaultFont } from "@/constants/defaultFont";
 
@@ -83,11 +85,34 @@ function AuthTokenBridge({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+/**
+ * Paints the window behind the navigator in the theme's canvas color and keeps
+ * the OS status bar legible against it. Without this, every push/pop animation
+ * flashes the platform default (white) between screens.
+ */
+function ThemedShell({ children }: { children: React.ReactNode }) {
+  const colors = useColors();
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <StatusBar
+        barStyle={colors.scheme === "dark" ? "light-content" : "dark-content"}
+        backgroundColor={colors.background}
+      />
+      {children}
+    </View>
+  );
+}
+
 function RootLayoutNav() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="(home)" />
+      {/* Design-system gallery at /prototype. Declared outside (home) so it
+          bypasses the auth gate; the screen itself is __DEV__-guarded. */}
+      <Stack.Screen name="prototype" />
+      {/* Interactive redesign prototype at /proto. Same __DEV__ guard. */}
+      <Stack.Screen name="proto" />
     </Stack>
   );
 }
@@ -138,25 +163,31 @@ export default function RootLayout() {
   // spinner while Clerk initializes, and the login UI once it resolves.
   const appContent = (
     <SafeAreaProvider>
-      <ErrorBoundary>
-        <LanguageProvider>
-          <QueryClientProvider client={queryClient}>
-            <GestureHandlerRootView style={{ flex: 1, minWidth: 0 }}>
-              <ActionSheetProvider>
-                <RootLayoutNav />
-              </ActionSheetProvider>
-              {!splashDone && Platform.OS !== "web" && (
-                <AnimatedSplash
-                  onFinish={() => {
-                    hasPlayedSplash = true;
-                    setSplashDone(true);
-                  }}
-                />
-              )}
-            </GestureHandlerRootView>
-          </QueryClientProvider>
-        </LanguageProvider>
-      </ErrorBoundary>
+      {/* ThemeProvider sits outside ErrorBoundary because ErrorFallback itself
+          renders through useColors() — a crash must not also lose the theme. */}
+      <ThemeProvider>
+        <ErrorBoundary>
+          <LanguageProvider>
+            <QueryClientProvider client={queryClient}>
+              <GestureHandlerRootView style={{ flex: 1, minWidth: 0 }}>
+                <ActionSheetProvider>
+                  <ThemedShell>
+                    <RootLayoutNav />
+                  </ThemedShell>
+                </ActionSheetProvider>
+                {!splashDone && Platform.OS !== "web" && (
+                  <AnimatedSplash
+                    onFinish={() => {
+                      hasPlayedSplash = true;
+                      setSplashDone(true);
+                    }}
+                  />
+                )}
+              </GestureHandlerRootView>
+            </QueryClientProvider>
+          </LanguageProvider>
+        </ErrorBoundary>
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 

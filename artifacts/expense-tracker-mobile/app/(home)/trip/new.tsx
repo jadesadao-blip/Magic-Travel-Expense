@@ -701,7 +701,7 @@ export default function NewTripScreen() {
 
             {availableCurrencies.length > 0 && (
               <PressableScale style={s.addRateBtn} onPress={handleAddRate} testID="add-rate-btn">
-                <Feather name="plus" size={16} color={colors.primary} />
+                <Feather name="plus" size={16} color={colors.primaryText} />
                 <Text style={s.addRateBtnText}>{newTrip.addRate}</Text>
               </PressableScale>
             )}
@@ -719,7 +719,7 @@ export default function NewTripScreen() {
                 {newTrip.noTemplate}
               </Text>
               {selectedTemplateId === null && (
-                <Feather name="check" size={16} color={colors.primary} />
+                <Feather name="check" size={16} color={colors.primaryText} />
               )}
             </Pressable>
 
@@ -743,7 +743,7 @@ export default function NewTripScreen() {
                   ) : null}
                 </View>
                 {selectedTemplateId === t.id && (
-                  <Feather name="check" size={16} color={colors.primary} />
+                  <Feather name="check" size={16} color={colors.primaryText} />
                 )}
               </Pressable>
             ))}
@@ -854,7 +854,7 @@ export default function NewTripScreen() {
             onPress={handleAddParticipant}
             testID="participant-add"
           >
-            <Feather name="plus" size={16} color={colors.primary} />
+            <Feather name="plus" size={16} color={colors.primaryText} />
             <Text style={s.addParticipantBtnText}>{newTrip.addParticipant}</Text>
           </PressableScale>
         </View>
@@ -1071,7 +1071,7 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       color: colors.foreground,
     },
     templateTextActive: {
-      color: colors.primary,
+      color: colors.primaryText,
     },
     templateDesc: {
       fontFamily: "NotoSansLao_400Regular",
@@ -1226,7 +1226,7 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
     participantCount: {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 14,
-      color: colors.primary,
+      color: colors.primaryText,
     },
     participantRow: {
       backgroundColor: colors.background,

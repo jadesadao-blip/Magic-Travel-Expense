@@ -36,14 +36,19 @@ export function useUnreadNotificationsCount() {
   return data?.unreadCount ?? 0;
 }
 
-const NOTIF_ICONS: Record<string, { name: React.ComponentProps<typeof Feather>["name"]; color: string }> = {
-  TRIP_APPROVED: { name: "check-circle", color: "#10b981" },
-  TRIP_REJECTED: { name: "x-circle", color: "#ef4444" },
-  TRIP_SUBMITTED: { name: "clock", color: "#f59e0b" },
-  TRIP_CLEARED: { name: "credit-card", color: "#3b82f6" },
-  TRIP_START: { name: "send", color: "#6366f1" },
-  TRIP_END: { name: "bell", color: "#f59e0b" },
-};
+// Keyed off the palette rather than fixed hexes so the icons stay legible in
+// both schemes. TRIP_START had no semantic equivalent for its indigo, so it
+// takes the brand accent ink — it is the one "your trip is happening" nudge.
+const NOTIF_ICONS = (
+  colors: ReturnType<typeof useColors>,
+): Record<string, { name: React.ComponentProps<typeof Feather>["name"]; color: string }> => ({
+  TRIP_APPROVED: { name: "check-circle", color: colors.success },
+  TRIP_REJECTED: { name: "x-circle", color: colors.destructive },
+  TRIP_SUBMITTED: { name: "clock", color: colors.warning },
+  TRIP_CLEARED: { name: "credit-card", color: colors.info },
+  TRIP_START: { name: "send", color: colors.primaryText },
+  TRIP_END: { name: "bell", color: colors.warning },
+});
 
 export default function NotificationsModal({
   visible,
@@ -119,7 +124,7 @@ export default function NotificationsModal({
 
           {isLoading ? (
             <View style={s.emptyWrap}>
-              <ActivityIndicator color={colors.primary} />
+              <ActivityIndicator color={colors.primaryText} />
               <Text style={s.emptyText}>{n.loading}</Text>
             </View>
           ) : items.length === 0 ? (
@@ -133,7 +138,7 @@ export default function NotificationsModal({
               keyExtractor={(item) => String(item.id)}
               style={{ maxHeight: 420 }}
               renderItem={({ item }) => {
-                const icon = NOTIF_ICONS[item.type] ?? { name: "info" as const, color: colors.mutedForeground };
+                const icon = NOTIF_ICONS(colors)[item.type] ?? { name: "info" as const, color: colors.mutedForeground };
                 return (
                   <Pressable
                     testID={`notification-item-${item.id}`}
@@ -141,7 +146,7 @@ export default function NotificationsModal({
                     disabled={item.tripId == null && item.isRead}
                     style={({ pressed }) => [
                       s.row,
-                      !item.isRead && { backgroundColor: colors.primary + "0D" },
+                      !item.isRead && { backgroundColor: colors.primarySoft },
                       pressed && { opacity: 0.75 },
                     ]}
                   >
@@ -186,7 +191,7 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
   return StyleSheet.create({
     overlay: {
       flex: 1,
-      backgroundColor: "rgba(0,0,0,0.45)",
+      backgroundColor: colors.overlay,
       justifyContent: "flex-start",
       alignItems: "center",
       paddingTop: 90,
@@ -273,7 +278,7 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
     markAllText: {
       fontSize: 12,
       fontFamily: "NotoSansLao_700Bold",
-      color: colors.primary,
+      color: colors.primaryText,
     },
   });
 }

@@ -1,24 +1,23 @@
-import type { useColors } from "@/hooks/useColors";
+import type { Palette } from "@/constants/theme";
 
 export function formatLak(amount: number): string {
   return `₭ ${Math.round(amount).toLocaleString("en-US")}`;
 }
 
-export function statusColor(
-  status: string,
-  colors: ReturnType<typeof useColors>,
-): string {
+export function statusColor(status: string, colors: Palette): string {
   switch (status) {
     case "ACTIVE":
-      return "#3b82f6";
+      return colors.statusActive;
     case "SUBMITTED":
-      return colors.warning;
+      return colors.statusSubmitted;
     case "APPROVED":
-      return "#ca8a04";
+      return colors.statusApproved;
     case "CLEARED":
-      return colors.success;
+      return colors.statusCleared;
     case "REJECTED":
-      return colors.destructive ?? "#ef4444";
+      return colors.statusRejected;
+    case "DRAFT":
+      return colors.statusDraft;
     default:
       return colors.mutedForeground;
   }

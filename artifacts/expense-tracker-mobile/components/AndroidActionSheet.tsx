@@ -136,7 +136,7 @@ export function AndroidActionSheet({
     <Modal transparent visible animationType="none" statusBarTranslucent>
       <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
         <Animated.View
-          style={[styles.backdrop, { opacity: backdropOpacity }]}
+          style={[styles.backdrop, { backgroundColor: colors.overlay, opacity: backdropOpacity }]}
           pointerEvents="auto"
         >
           <Pressable style={StyleSheet.absoluteFill} onPress={() => handleSelect(cancelButtonIndex ?? options.length - 1)} />

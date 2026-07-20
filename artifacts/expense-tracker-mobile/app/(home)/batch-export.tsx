@@ -223,7 +223,7 @@ export default function BatchExportScreen() {
   if (userLoading) {
     return (
       <View style={[s.center, { paddingTop: topPad }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
+        <ActivityIndicator size="large" color={colors.primaryText} />
       </View>
     );
   }
@@ -342,7 +342,7 @@ export default function BatchExportScreen() {
         <View
           style={[
             s.previewBox,
-            hasZeroTrips && { borderColor: colors.warning, backgroundColor: `${colors.warning}14` },
+            hasZeroTrips && { borderColor: colors.warning, backgroundColor: colors.warningSoft },
           ]}
           testID="export-preview"
         >
@@ -425,9 +425,9 @@ export default function BatchExportScreen() {
             testID="download-pdf-btn"
           >
             {isDownloadingPdf ? (
-              <ActivityIndicator size="small" color={colors.primary} />
+              <ActivityIndicator size="small" color={colors.primaryText} />
             ) : (
-              <Feather name="file-text" size={16} color={colors.primary} />
+              <Feather name="file-text" size={16} color={colors.primaryText} />
             )}
             <Text style={s.downloadBtnOutlineText}>
               {isDownloadingPdf ? batchExport.generating : batchExport.downloadPdf}
@@ -535,8 +535,8 @@ function styles(colors: ReturnType<typeof useColors>) {
       backgroundColor: `${colors.muted}80`,
     },
     statusChipActive: {
-      borderColor: colors.primary,
-      backgroundColor: `${colors.primary}1A`,
+      borderColor: colors.primaryBorder,
+      backgroundColor: colors.primarySoft,
     },
     checkbox: {
       width: 18,
@@ -557,7 +557,7 @@ function styles(colors: ReturnType<typeof useColors>) {
       color: colors.mutedForeground,
       flexShrink: 1,
     },
-    statusChipTextActive: { color: colors.primary },
+    statusChipTextActive: { color: colors.primaryText },
     summaryRow: {
       flexDirection: "row",
       alignItems: "flex-start",
@@ -645,7 +645,7 @@ function styles(colors: ReturnType<typeof useColors>) {
       height: 50,
       borderRadius: colors.radiusInput,
       borderWidth: 1.5,
-      borderColor: colors.primary,
+      borderColor: colors.primaryBorder,
       backgroundColor: "transparent",
       flexDirection: "row",
       alignItems: "center",
@@ -661,7 +661,7 @@ function styles(colors: ReturnType<typeof useColors>) {
     downloadBtnOutlineText: {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 14,
-      color: colors.primary,
+      color: colors.primaryText,
     },
   });
 }

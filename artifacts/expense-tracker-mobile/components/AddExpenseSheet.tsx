@@ -790,7 +790,13 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
                       color={colors.primaryForeground}
                     />
                     <Text style={s.modeBtnTitle}>{addExpense.scanReceiptTitle}</Text>
-                    <Text style={s.modeBtnSub}>{addExpense.scanReceiptSub}</Text>
+                    {/* This button alone is filled with `primary`, so its
+                        subtitle needs the on-yellow ink rather than the shared
+                        grey the other two use. Dimmed for hierarchy under the
+                        title, matching how modeBtnTitle is overridden below. */}
+                    <Text style={[s.modeBtnSub, { color: colors.primaryForeground, opacity: 0.7 }]}>
+                      {addExpense.scanReceiptSub}
+                    </Text>
                   </Pressable>
 
                   <Pressable
@@ -991,7 +997,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
           ))}
           {uploadingExtra && (
             <View style={[s.attachThumb, s.attachPdf]}>
-              <ActivityIndicator size="small" color={colors.primary} />
+              <ActivityIndicator size="small" color={colors.primaryText} />
             </View>
           )}
         </View>
@@ -1157,7 +1163,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
             onChangeText={setDescription}
             placeholder={addExpense.descriptionPlaceholder}
             placeholderTextColor={colors.mutedForeground}
-            selectionColor={colors.primary}
+            selectionColor={colors.primaryText}
             onFocus={() => setFocusedField("description")}
             onBlur={() => setFocusedField(null)}
             testID="expense-description-input"
@@ -1174,7 +1180,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
               onChangeText={setAmount}
               placeholder="0.00"
               placeholderTextColor={colors.mutedForeground}
-              selectionColor={colors.primary}
+              selectionColor={colors.primaryText}
               onFocus={() => setFocusedField("amount")}
               onBlur={() => setFocusedField(null)}
               keyboardType="decimal-pad"
@@ -1248,7 +1254,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
             onChangeText={(t) => setExpenseDate(formatDateInput(t))}
             placeholder="YYYY-MM-DD"
             placeholderTextColor={colors.mutedForeground}
-            selectionColor={colors.primary}
+            selectionColor={colors.primaryText}
             onFocus={() => setFocusedField("date")}
             onBlur={() => setFocusedField(null)}
             keyboardType="numeric"
@@ -1417,7 +1423,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
                           onChangeText={(v) => setSplitAmount(o, v)}
                           placeholder={addExpense.splitAmountPlaceholder}
                           placeholderTextColor={colors.mutedForeground}
-                          selectionColor={colors.primary}
+                          selectionColor={colors.primaryText}
                           keyboardType="numeric"
                           onFocus={() => setFocusedField(`split-${occupantKey(o)}`)}
                           onBlur={() => setFocusedField(null)}
@@ -1451,7 +1457,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
               onChangeText={setRemark}
               placeholder={addExpense.remarkPlaceholder}
               placeholderTextColor={colors.mutedForeground}
-              selectionColor={colors.primary}
+              selectionColor={colors.primaryText}
               onFocus={() => setFocusedField("remark")}
               onBlur={() => setFocusedField(null)}
               multiline
@@ -1504,7 +1510,7 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
   return StyleSheet.create({
     overlay: {
       flex: 1,
-      backgroundColor: "rgba(0,0,0,0.6)",
+      backgroundColor: colors.overlay,
       justifyContent: "flex-end",
     },
     sheet: {
@@ -1578,9 +1584,12 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       overflow: "hidden",
     },
     receiptImage: { width: "100%", height: "100%" },
+    // Covers the receipt photo, so it is a dark scrim in both schemes — the
+    // spinner and label on it deliberately keep the brand yellow, which reads
+    // against dark either way.
     scanOverlay: {
       ...StyleSheet.absoluteFillObject,
-      backgroundColor: "rgba(0,0,0,0.7)",
+      backgroundColor: colors.overlay,
       alignItems: "center",
       justifyContent: "center",
       gap: 8,
@@ -1603,14 +1612,14 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       backgroundColor: colors.input,
       borderRadius: colors.radiusInput,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.12)",
+      borderColor: colors.border,
       paddingHorizontal: 12,
       color: colors.foreground,
       fontFamily: "NotoSansLao_400Regular",
       fontSize: 14,
     },
     inputFocused: {
-      borderColor: colors.primary,
+      borderColor: colors.primaryText,
     },
     textArea: {
       height: 80,
@@ -1622,7 +1631,7 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       backgroundColor: colors.input,
       borderRadius: colors.radiusInput,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.12)",
+      borderColor: colors.border,
       paddingHorizontal: 12,
       flexDirection: "row",
       alignItems: "center",
@@ -1691,13 +1700,13 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       borderWidth: 1,
       borderColor: colors.border,
     },
-    catChipActive: { borderColor: colors.primary, backgroundColor: colors.primary + "1A" },
+    catChipActive: { borderColor: colors.primaryText, backgroundColor: colors.primarySoft },
     catChipText: {
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 13,
       color: colors.foreground,
     },
-    catChipTextActive: { color: colors.primary },
+    catChipTextActive: { color: colors.primaryText },
     catBudget: {
       fontFamily: "NotoSansLao_400Regular",
       fontSize: 12,
@@ -1722,10 +1731,12 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       position: "absolute",
       bottom: 8,
       right: 8,
-      backgroundColor: "rgba(0,0,0,0.45)",
+      backgroundColor: colors.overlay,
       borderRadius: 12,
       padding: 4,
     },
+    // Full-screen receipt viewer, not a scrim: stays near-opaque black in both
+    // schemes so the photo reads, which is why its close "x" stays white.
     lightboxBackdrop: {
       flex: 1,
       backgroundColor: "rgba(0,0,0,0.92)",
@@ -1744,7 +1755,7 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       position: "absolute",
       top: 52,
       right: 20,
-      backgroundColor: "rgba(0,0,0,0.55)",
+      backgroundColor: colors.overlay,
       borderRadius: 20,
       padding: 8,
     },
@@ -1778,7 +1789,8 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       width: 18,
       height: 18,
       borderRadius: 9,
-      backgroundColor: "rgba(0,0,0,0.6)",
+      // Floats on the thumbnail image: dark in both schemes, white "x" on top.
+      backgroundColor: colors.overlay,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -1798,7 +1810,7 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       justifyContent: "center",
     },
     receiptRemoveBtn: {
-      borderColor: colors.destructive + "44",
+      borderColor: colors.destructive,
     },
     receiptActionText: {
       fontFamily: "NotoSansLao_500Medium",
@@ -1816,12 +1828,12 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       paddingVertical: 4,
       borderRadius: 12,
       borderWidth: 1,
-      borderColor: colors.primary + "66",
+      borderColor: colors.primaryText,
     },
     selectAllText: {
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 12,
-      color: colors.primary,
+      color: colors.primaryText,
     },
     occupantList: {
       flexDirection: "row",
@@ -1837,8 +1849,8 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       borderColor: colors.border,
     },
     occupantChipActive: {
-      backgroundColor: colors.primary + "1A",
-      borderColor: colors.primary,
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.primaryText,
     },
     occupantChipText: {
       fontFamily: "NotoSansLao_500Medium",
@@ -1846,7 +1858,7 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       color: colors.foreground,
     },
     occupantChipTextActive: {
-      color: colors.primary,
+      color: colors.primaryText,
     },
     occupantEmpty: {
       fontFamily: "NotoSansLao_400Regular",
@@ -1870,8 +1882,8 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       alignItems: "center",
     },
     splitToggleBtnActive: {
-      backgroundColor: colors.primary + "1A",
-      borderColor: colors.primary,
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.primaryText,
     },
     splitToggleText: {
       fontFamily: "NotoSansLao_500Medium",
@@ -1879,7 +1891,7 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       color: colors.foreground,
     },
     splitToggleTextActive: {
-      color: colors.primary,
+      color: colors.primaryText,
     },
     splitRows: {
       marginTop: 10,

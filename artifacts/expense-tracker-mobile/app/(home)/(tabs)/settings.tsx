@@ -31,6 +31,8 @@ import { useColors } from "@/hooks/useColors";
 import { SkeletonBone } from "@/components/SkeletonBone";
 import { DepartmentPicker } from "@/components/DepartmentPicker";
 import { useI18n } from "@/i18n";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { useTheme } from "@/theme/ThemeProvider";
 
 type SettingsStrings = ReturnType<typeof useI18n>["t"]["settings"];
 
@@ -84,7 +86,7 @@ function GenderPicker({
     },
     overlay: {
       flex: 1,
-      backgroundColor: "rgba(0,0,0,0.5)",
+      backgroundColor: colors.overlay,
       justifyContent: "flex-end",
     },
     sheet: {
@@ -118,7 +120,7 @@ function GenderPicker({
       color: colors.foreground,
     },
     optionTextSelected: {
-      color: colors.primary,
+      color: colors.primaryText,
       fontFamily: "NotoSansLao_700Bold",
     },
   });
@@ -151,7 +153,7 @@ function GenderPicker({
                     {g.label}
                   </Text>
                   {isSelected && (
-                    <Feather name="check" size={16} color={colors.primary} />
+                    <Feather name="check" size={16} color={colors.primaryText} />
                   )}
                 </TouchableOpacity>
               );
@@ -166,6 +168,7 @@ function GenderPicker({
 export default function SettingsScreen() {
   const colors = useColors();
   const { t, lang, toggle } = useI18n();
+  const { mode: themeMode, setMode: setThemeMode } = useTheme();
   const settings = t.settings;
   const insets = useSafeAreaInsets();
   const { signOut } = useClerk();
@@ -492,7 +495,7 @@ export default function SettingsScreen() {
                 testID="export-excel-row"
               >
                 <View style={s.reportIcon}>
-                  <Feather name="file-text" size={18} color={colors.primary} />
+                  <Feather name="file-text" size={18} color={colors.primaryText} />
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={s.reportTitle}>{settings.exportExcel}</Text>
@@ -507,8 +510,8 @@ export default function SettingsScreen() {
         <Text style={s.sectionLabel}>{settings.settingsSection}</Text>
         <View style={s.card}>
           <View style={s.settingRow}>
-            <View style={[s.settingIcon, { backgroundColor: `${colors.primary}1A` }]}>
-              <Feather name="bell" size={17} color={colors.primary} />
+            <View style={[s.settingIcon, { backgroundColor: colors.primarySoft }]}>
+              <Feather name="bell" size={17} color={colors.primaryText} />
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={s.settingTitle}>{settings.notifications}</Text>
@@ -524,8 +527,8 @@ export default function SettingsScreen() {
             onPress={toggle}
             testID="language-toggle"
           >
-            <View style={[s.settingIcon, { backgroundColor: `${colors.primary}1A` }]}>
-              <Feather name="globe" size={17} color={colors.primary} />
+            <View style={[s.settingIcon, { backgroundColor: colors.primarySoft }]}>
+              <Feather name="globe" size={17} color={colors.primaryText} />
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={s.settingTitle}>{settings.language}</Text>
@@ -542,8 +545,28 @@ export default function SettingsScreen() {
           </Pressable>
           <View style={s.divider} />
           <View style={s.settingRow}>
-            <View style={[s.settingIcon, { backgroundColor: `${colors.primary}1A` }]}>
-              <Feather name="lock" size={17} color={colors.primary} />
+            <View style={[s.settingIcon, { backgroundColor: colors.primarySoft }]}>
+              <Feather name="sun" size={17} color={colors.primaryText} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={s.settingTitle}>{settings.appearance}</Text>
+            </View>
+          </View>
+          <SegmentedControl
+            testID="appearance-control"
+            style={s.appearanceControl}
+            value={themeMode}
+            onChange={setThemeMode}
+            options={[
+              { value: "system", label: settings.appearanceSystem, testID: "appearance-system" },
+              { value: "light", label: settings.appearanceLight, testID: "appearance-light" },
+              { value: "dark", label: settings.appearanceDark, testID: "appearance-dark" },
+            ]}
+          />
+          <View style={s.divider} />
+          <View style={s.settingRow}>
+            <View style={[s.settingIcon, { backgroundColor: colors.primarySoft }]}>
+              <Feather name="lock" size={17} color={colors.primaryText} />
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={s.settingTitle}>{settings.security}</Text>
@@ -782,7 +805,7 @@ function styles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>
       paddingHorizontal: 10,
       paddingVertical: 4,
       borderRadius: 999,
-      backgroundColor: `${colors.success}1A`,
+      backgroundColor: colors.successSoft,
     },
     onlinePillDot: {
       width: 6,
@@ -801,12 +824,12 @@ function styles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>
       backgroundColor: colors.accent,
       borderRadius: 999,
       borderWidth: 1,
-      borderColor: colors.primary,
+      borderColor: colors.primaryBorder,
     },
     roleBadgeText: {
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 12,
-      color: colors.primary,
+      color: colors.primaryText,
     },
     deptText: {
       fontFamily: "NotoSansLao_400Regular",
@@ -830,6 +853,8 @@ function styles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>
       paddingHorizontal: 14,
     },
     divider: { height: 1, backgroundColor: colors.border },
+    // Indented to line up with the row titles above it, not the row icons.
+    appearanceControl: { marginHorizontal: 16, marginBottom: 14, marginTop: -4 },
     infoRow: {
       flexDirection: "row",
       justifyContent: "space-between",
@@ -946,7 +971,7 @@ function styles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>
     },
     editOverlay: {
       flex: 1,
-      backgroundColor: "rgba(0,0,0,0.5)",
+      backgroundColor: colors.overlay,
     },
     editSheet: {
       backgroundColor: colors.card,

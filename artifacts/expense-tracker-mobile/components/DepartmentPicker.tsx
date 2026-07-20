@@ -46,7 +46,7 @@ export function DepartmentPicker({
     },
     overlay: {
       flex: 1,
-      backgroundColor: "rgba(0,0,0,0.5)",
+      backgroundColor: colors.overlay,
       justifyContent: "flex-end",
     },
     sheet: {
@@ -69,7 +69,7 @@ export function DepartmentPicker({
       paddingVertical: 14,
       paddingHorizontal: 20,
       borderBottomWidth: 1,
-      borderBottomColor: colors.border + "33",
+      borderBottomColor: colors.separator,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
@@ -80,7 +80,7 @@ export function DepartmentPicker({
       color: colors.foreground,
     },
     optionTextSelected: {
-      color: colors.primary,
+      color: colors.primaryText,
       fontFamily: "NotoSansLao_700Bold",
     },
   });
@@ -114,7 +114,7 @@ export function DepartmentPicker({
                       {d.label}
                     </Text>
                     {isSelected && (
-                      <Feather name="check" size={16} color={colors.primary} />
+                      <Feather name="check" size={16} color={colors.primaryText} />
                     )}
                   </TouchableOpacity>
                 );

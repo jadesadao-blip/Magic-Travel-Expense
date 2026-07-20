@@ -45,7 +45,7 @@ export default function PendingApprovalGate() {
     >
       <View style={s.inner}>
         <View style={s.iconWrap}>
-          <Feather name="clock" size={28} color={colors.primary} />
+          <Feather name="clock" size={28} color={colors.primaryText} />
         </View>
         <Text style={s.title}>{p.title}</Text>
         <Text style={s.subtitle}>{p.subtitle}</Text>
@@ -120,7 +120,7 @@ function styles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>
       width: 56,
       height: 56,
       borderRadius: 28,
-      backgroundColor: `${colors.primary}1A`,
+      backgroundColor: colors.primarySoft,
       alignItems: "center",
       justifyContent: "center",
       marginBottom: 16,
@@ -154,13 +154,13 @@ function styles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>
       width: 32,
       height: 32,
       borderRadius: 16,
-      backgroundColor: "#f59e0b26",
+      backgroundColor: colors.warningSoft,
       alignItems: "center",
       justifyContent: "center",
       marginTop: 2,
     },
     badgeText: {
-      color: "#f59e0b",
+      color: colors.warning,
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 15,
     },

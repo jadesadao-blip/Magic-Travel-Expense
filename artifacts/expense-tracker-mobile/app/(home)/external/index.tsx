@@ -197,7 +197,7 @@ export default function ExternalTripsList() {
 
       {isLoading ? (
         <View style={s.center} testID="external-loading">
-          <ActivityIndicator color={colors.primary} />
+          <ActivityIndicator color={colors.primaryText} />
         </View>
       ) : isError && (!trips || trips.length === 0) ? (
         <View style={s.center} testID="external-error">
@@ -480,7 +480,7 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
     statPct: {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 10,
-      color: colors.primary,
+      color: colors.primaryText,
       marginTop: 2,
     },
     currencyRow: {

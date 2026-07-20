@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "sh scripts/start.sh",
     "build": "node scripts/build.js",
+    "build:prototype": "node scripts/build-prototype.mjs",
     "serve": "node server/serve.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint app components hooks",
@@ -79,6 +80,7 @@
     "@workspace/api-client-react": "workspace:*",
     "@workspace/currency": "workspace:*",
     "@workspace/dates": "workspace:*",
+    "babel-preset-expo": "~54.0.11",
     "babel-plugin-react-compiler": "^19.0.0-beta-e993439-20250117",
     "concurrently": "^10.0.3",
     "eslint": "^10.4.1",

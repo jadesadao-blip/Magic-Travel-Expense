@@ -62,7 +62,7 @@ export function TripLedgerCard({ trip, timeline }: Props) {
   return (
     <View style={s.card} testID="trip-ledger-card">
       <View style={s.headerRow}>
-        <Feather name="credit-card" size={14} color={colors.primary} />
+        <Feather name="credit-card" size={14} color={colors.primaryText} />
         <Text style={s.title}>{ledger.title}</Text>
       </View>
 
@@ -188,12 +188,12 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       paddingVertical: 6,
     },
     balanceChipPos: {
-      borderColor: colors.success + "40",
-      backgroundColor: colors.success + "0D",
+      borderColor: colors.success,
+      backgroundColor: colors.successSoft,
     },
     balanceChipNeg: {
-      borderColor: colors.destructive + "4D",
-      backgroundColor: colors.destructive + "0D",
+      borderColor: colors.destructive,
+      backgroundColor: colors.destructiveSoft,
     },
     balanceLabel: {
       fontFamily: "NotoSansLao_500Medium",
@@ -227,7 +227,7 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       flexDirection: "row",
       alignItems: "center",
       borderTopWidth: 1,
-      borderTopColor: colors.border + "66",
+      borderTopColor: colors.separator,
       paddingVertical: 8,
       paddingHorizontal: 10,
       gap: 8,

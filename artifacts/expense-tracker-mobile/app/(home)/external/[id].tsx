@@ -592,7 +592,7 @@ export default function ExternalTripDetail() {
   if (isLoading) {
     return (
       <View style={[s.container, s.center]}>
-        <ActivityIndicator color={colors.primary} />
+        <ActivityIndicator color={colors.primaryText} />
       </View>
     );
   }
@@ -1025,7 +1025,7 @@ export default function ExternalTripDetail() {
                     s.budgetBarFill,
                     {
                       width: `${overallPct}%` as `${number}%`,
-                      backgroundColor: overallOver ? colors.destructive : overallPct >= 80 ? "#f59e0b" : colors.primary,
+                      backgroundColor: overallOver ? colors.destructive : overallPct >= 80 ? colors.warning : colors.primary,
                     },
                   ]}
                 />
@@ -1184,10 +1184,13 @@ export default function ExternalTripDetail() {
                               size={13}
                               color={
                                 sub.slot === "morning"
-                                  ? "#f59e0b"
+                                  ? colors.warning
                                   : sub.slot === "noon"
-                                    ? "#eab308"
-                                    : "#818cf8"
+                                    // Noon's yellow has no semantic twin in the
+                                    // palette; the brand ink keeps it distinct
+                                    // from morning's amber in both schemes.
+                                    ? colors.primaryText
+                                    : colors.info
                               }
                             />
                             <Text style={s.slotSubheader}>{slotLabel(sub.slot)}</Text>
@@ -1938,7 +1941,7 @@ export default function ExternalTripDetail() {
                     style={[
                       s.pickerItem,
                       editDestType === "domestic" && {
-                        backgroundColor: colors.primary + "18",
+                        backgroundColor: colors.primarySoft,
                       },
                     ]}
                     onPress={selectEditDomestic}
@@ -1950,7 +1953,7 @@ export default function ExternalTripDetail() {
                       style={[
                         s.pickerItemLabel,
                         editDestType === "domestic" && {
-                          color: colors.primary,
+                          color: colors.primaryText,
                           fontFamily: "NotoSansLao_700Bold",
                         },
                       ]}
@@ -1961,7 +1964,7 @@ export default function ExternalTripDetail() {
                       <Feather
                         name="check"
                         size={16}
-                        color={colors.primary}
+                        color={colors.primaryText}
                         style={{ marginLeft: "auto" }}
                       />
                     )}
@@ -1974,7 +1977,7 @@ export default function ExternalTripDetail() {
                   style={[
                     s.pickerItem,
                     item.label === editDestination && {
-                      backgroundColor: colors.primary + "18",
+                      backgroundColor: colors.primarySoft,
                     },
                   ]}
                   onPress={() => selectEditDestination(item.label)}
@@ -1985,7 +1988,7 @@ export default function ExternalTripDetail() {
                     style={[
                       s.pickerItemLabel,
                       item.label === editDestination && {
-                        color: colors.primary,
+                        color: colors.primaryText,
                         fontFamily: "NotoSansLao_700Bold",
                       },
                     ]}
@@ -1996,7 +1999,7 @@ export default function ExternalTripDetail() {
                     <Feather
                       name="check"
                       size={16}
-                      color={colors.primary}
+                      color={colors.primaryText}
                       style={{ marginLeft: "auto" }}
                     />
                   )}
@@ -2042,7 +2045,7 @@ export default function ExternalTripDetail() {
                   style={[
                     s.pickerItem,
                     item === editDestination && {
-                      backgroundColor: colors.primary + "18",
+                      backgroundColor: colors.primarySoft,
                     },
                   ]}
                   onPress={() => {
@@ -2056,7 +2059,7 @@ export default function ExternalTripDetail() {
                     style={[
                       s.pickerItemLabel,
                       item === editDestination && {
-                        color: colors.primary,
+                        color: colors.primaryText,
                         fontFamily: "NotoSansLao_700Bold",
                       },
                     ]}
@@ -2067,7 +2070,7 @@ export default function ExternalTripDetail() {
                     <Feather
                       name="check"
                       size={16}
-                      color={colors.primary}
+                      color={colors.primaryText}
                       style={{ marginLeft: "auto" }}
                     />
                   )}
@@ -2243,7 +2246,7 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
     summaryPct: {
       fontFamily: "NotoSansLao_600SemiBold",
       fontSize: 11,
-      color: colors.primary,
+      color: colors.primaryText,
       marginTop: 2,
     },
     budgetBarTrack: {
@@ -2543,7 +2546,7 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
     detailAmountBig: {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 28,
-      color: colors.primary,
+      color: colors.primaryText,
     },
     detailAmountSub: {
       fontFamily: "NotoSansLao_400Regular",
@@ -2694,7 +2697,7 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
     },
     modalOverlay: {
       flex: 1,
-      backgroundColor: "rgba(0,0,0,0.45)",
+      backgroundColor: colors.overlay,
       justifyContent: "flex-end",
     },
     modalSheet: {
@@ -2827,7 +2830,7 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
     remapTargetText: {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 15,
-      color: colors.primary,
+      color: colors.primaryText,
     },
     remapTargetMeta: {
       fontFamily: "NotoSansLao_400Regular",

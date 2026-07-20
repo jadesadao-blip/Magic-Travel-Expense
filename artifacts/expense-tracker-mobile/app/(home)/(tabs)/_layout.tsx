@@ -3,15 +3,18 @@ import { Tabs } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { Feather } from "@expo/vector-icons";
 import React from "react";
-import { Platform, StyleSheet, View, useColorScheme } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { useColors } from "@/hooks/useColors";
 import { usePendingCount } from "@/hooks/usePendingCount";
 import { useI18n } from "@/i18n";
+import { useTheme } from "@/theme/ThemeProvider";
 
 export default function TabLayout() {
   const colors = useColors();
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme === "dark";
+  // The blur tint follows the app's resolved scheme, not the OS one, so an
+  // explicit Light/Dark choice in Settings applies to the tab bar too.
+  const { scheme } = useTheme();
+  const isDark = scheme === "dark";
   const isIOS = Platform.OS === "ios";
   const isWeb = Platform.OS === "web";
   const { total: pendingCount } = usePendingCount();
@@ -20,7 +23,7 @@ export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: colors.primary,
+        tabBarActiveTintColor: colors.primaryText,
         tabBarInactiveTintColor: colors.mutedForeground,
         headerShown: false,
         tabBarStyle: {

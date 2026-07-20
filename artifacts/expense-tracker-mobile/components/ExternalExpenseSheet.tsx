@@ -577,7 +577,7 @@ export function ExternalExpenseSheet({
 
             {(uploading || scanning) && (
               <View style={s.statusRow}>
-                <ActivityIndicator size="small" color={colors.primary} />
+                <ActivityIndicator size="small" color={colors.primaryText} />
                 <Text style={s.statusText}>
                   {scanning ? t.scanning : t.uploading}
                 </Text>
@@ -870,7 +870,7 @@ export function ExternalExpenseSheet({
 
 function makeStyles(colors: ReturnType<typeof useColors>) {
   return StyleSheet.create({
-    overlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" },
+    overlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: "flex-end" },
     sheet: {
       backgroundColor: colors.background,
       borderTopLeftRadius: 24,
@@ -943,7 +943,9 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       width: 20,
       height: 20,
       borderRadius: 10,
-      backgroundColor: "rgba(0,0,0,0.6)",
+      // Badge floats on the thumbnail image, so it stays a dark scrim in both
+      // schemes and its "x" glyph stays white.
+      backgroundColor: colors.overlay,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -1004,9 +1006,9 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       flexDirection: "row",
       alignItems: "flex-start",
       gap: 8,
-      backgroundColor: colors.primary + "14",
+      backgroundColor: colors.primarySoft,
       borderWidth: 1,
-      borderColor: colors.primary + "33",
+      borderColor: colors.primaryText,
       borderRadius: colors.radius,
       paddingHorizontal: 12,
       paddingVertical: 10,
@@ -1020,7 +1022,7 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
     nudgeDismiss: {
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 12,
-      color: colors.primary,
+      color: colors.primaryText,
     },
     totalRow: {
       flexDirection: "row",
@@ -1058,7 +1060,7 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
     rateWarning: {
       fontFamily: "NotoSansLao_400Regular",
       fontSize: 12,
-      color: "#d97706",
+      color: colors.warning,
     },
     liveRateHint: {
       fontFamily: "NotoSansLao_400Regular",
@@ -1068,7 +1070,7 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
     liveRateAction: {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 12,
-      color: colors.primary,
+      color: colors.primaryText,
       textDecorationLine: "underline",
     },
   });

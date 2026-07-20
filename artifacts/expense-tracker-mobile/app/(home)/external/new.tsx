@@ -581,7 +581,7 @@ export default function ExternalTripNew() {
               testID="external-add-currency"
               accessibilityRole="button"
             >
-              <Feather name="plus" size={15} color={colors.primary} />
+              <Feather name="plus" size={15} color={colors.primaryText} />
               <Text style={s.addCurrencyText}>{t.addCurrency}</Text>
             </Pressable>
           </View>
@@ -731,7 +731,7 @@ export default function ExternalTripNew() {
                   <TouchableOpacity
                     style={[
                       s.pickerItem,
-                      destType === "domestic" && { backgroundColor: colors.primary + "18" },
+                      destType === "domestic" && { backgroundColor: colors.primarySoft },
                     ]}
                     onPress={selectDomestic}
                     activeOpacity={0.7}
@@ -742,7 +742,7 @@ export default function ExternalTripNew() {
                       style={[
                         s.pickerItemLabel,
                         destType === "domestic" && {
-                          color: colors.primary,
+                          color: colors.primaryText,
                           fontFamily: "NotoSansLao_700Bold",
                         },
                       ]}
@@ -750,7 +750,7 @@ export default function ExternalTripNew() {
                       {t.destinationDomestic}
                     </Text>
                     {destType === "domestic" && (
-                      <Feather name="check" size={16} color={colors.primary} style={{ marginLeft: "auto" }} />
+                      <Feather name="check" size={16} color={colors.primaryText} style={{ marginLeft: "auto" }} />
                     )}
                   </TouchableOpacity>
                   <View style={{ height: 1, backgroundColor: colors.border }} />
@@ -760,7 +760,7 @@ export default function ExternalTripNew() {
                 <TouchableOpacity
                   style={[
                     s.pickerItem,
-                    item.label === destination && { backgroundColor: colors.primary + "18" },
+                    item.label === destination && { backgroundColor: colors.primarySoft },
                   ]}
                   onPress={() => selectDestination(item.label)}
                   activeOpacity={0.7}
@@ -769,13 +769,13 @@ export default function ExternalTripNew() {
                   <Text
                     style={[
                       s.pickerItemLabel,
-                      item.label === destination && { color: colors.primary, fontFamily: "NotoSansLao_700Bold" },
+                      item.label === destination && { color: colors.primaryText, fontFamily: "NotoSansLao_700Bold" },
                     ]}
                   >
                     {item.label}
                   </Text>
                   {item.label === destination && (
-                    <Feather name="check" size={16} color={colors.primary} style={{ marginLeft: "auto" }} />
+                    <Feather name="check" size={16} color={colors.primaryText} style={{ marginLeft: "auto" }} />
                   )}
                 </TouchableOpacity>
               )}
@@ -805,7 +805,7 @@ export default function ExternalTripNew() {
                 <TouchableOpacity
                   style={[
                     s.pickerItem,
-                    item === destination && { backgroundColor: colors.primary + "18" },
+                    item === destination && { backgroundColor: colors.primarySoft },
                   ]}
                   onPress={() => {
                     setDestination(item);
@@ -817,13 +817,13 @@ export default function ExternalTripNew() {
                   <Text
                     style={[
                       s.pickerItemLabel,
-                      item === destination && { color: colors.primary, fontFamily: "NotoSansLao_700Bold" },
+                      item === destination && { color: colors.primaryText, fontFamily: "NotoSansLao_700Bold" },
                     ]}
                   >
                     {item}
                   </Text>
                   {item === destination && (
-                    <Feather name="check" size={16} color={colors.primary} style={{ marginLeft: "auto" }} />
+                    <Feather name="check" size={16} color={colors.primaryText} style={{ marginLeft: "auto" }} />
                   )}
                 </TouchableOpacity>
               )}
@@ -857,7 +857,7 @@ export default function ExternalTripNew() {
                   <TouchableOpacity
                     style={[
                       s.pickerItem,
-                      selected && { backgroundColor: colors.primary + "18" },
+                      selected && { backgroundColor: colors.primarySoft },
                     ]}
                     onPress={() => {
                       if (extraPickerIndex !== null) {
@@ -871,13 +871,13 @@ export default function ExternalTripNew() {
                     <Text
                       style={[
                         s.pickerItemLabel,
-                        selected && { color: colors.primary, fontFamily: "NotoSansLao_700Bold" },
+                        selected && { color: colors.primaryText, fontFamily: "NotoSansLao_700Bold" },
                       ]}
                     >
                       {item} ({getCurrencySymbol(item)})
                     </Text>
                     {selected && (
-                      <Feather name="check" size={16} color={colors.primary} style={{ marginLeft: "auto" }} />
+                      <Feather name="check" size={16} color={colors.primaryText} style={{ marginLeft: "auto" }} />
                     )}
                   </TouchableOpacity>
                 );
@@ -985,8 +985,8 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       gap: 8,
       borderRadius: colors.radius,
       borderWidth: 1,
-      borderColor: colors.primary + "33",
-      backgroundColor: colors.primary + "0D",
+      borderColor: colors.primaryBorder,
+      backgroundColor: colors.primarySoft,
       paddingHorizontal: 12,
       paddingVertical: 10,
     },
@@ -999,7 +999,7 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
     nudgeDismiss: {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 12,
-      color: colors.primary,
+      color: colors.primaryText,
     },
     extraRow: {
       flexDirection: "row",
@@ -1034,14 +1034,14 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       gap: 6,
       borderWidth: 1,
       borderStyle: "dashed",
-      borderColor: colors.primary + "66",
+      borderColor: colors.primaryBorder,
       borderRadius: colors.radius,
       paddingVertical: 10,
     },
     addCurrencyText: {
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 13,
-      color: colors.primary,
+      color: colors.primaryText,
     },
     cashSymbol: {
       width: 44,
@@ -1107,7 +1107,7 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
     modalOverlay: {
       flex: 1,
       justifyContent: "flex-end",
-      backgroundColor: "rgba(0,0,0,0.45)",
+      backgroundColor: colors.overlay,
     },
     modalSheet: {
       backgroundColor: colors.card,

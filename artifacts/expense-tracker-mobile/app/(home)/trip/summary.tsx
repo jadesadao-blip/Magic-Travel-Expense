@@ -224,7 +224,7 @@ export default function TripSummaryScreen() {
   if (isLoading || !summary) {
     return (
       <View style={s.center}>
-        <ActivityIndicator color={colors.primary} />
+        <ActivityIndicator color={colors.primaryText} />
       </View>
     );
   }
@@ -1018,7 +1018,7 @@ export default function TripSummaryScreen() {
                 {isDayExpanded && (
                   <View style={s.dayExpenseList}>
                     {day.expenses.length > 0 && (() => {
-                      const CAT_COLORS = ["#E5FF00","#3B82F6","#8B5CF6","#10B981","#F59E0B","#EF4444","#06B6D4","#F97316"];
+                      const CAT_COLORS = [colors.primary,"#3B82F6","#8B5CF6","#10B981","#F59E0B","#EF4444","#06B6D4","#F97316"];
                       const totals = day.expenses.reduce<Record<string, number>>((acc, exp) => {
                         const k = exp.categoryName ?? strings.other;
                         acc[k] = (acc[k] ?? 0) + exp.amountLak;
@@ -1513,10 +1513,10 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       maxWidth: 56,
     },
     dayCategoryChipActive: {
-      color: colors.primary,
-      backgroundColor: `${colors.primary}22`,
+      color: colors.primaryText,
+      backgroundColor: colors.primarySoft,
       borderWidth: 1,
-      borderColor: `${colors.primary}55`,
+      borderColor: colors.primaryBorder,
     },
     dayCategoryFilterBanner: {
       flexDirection: "row",
@@ -1534,8 +1534,8 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
     dayCategoryFilterValue: {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 10,
-      color: colors.primary,
-      backgroundColor: `${colors.primary}18`,
+      color: colors.primaryText,
+      backgroundColor: colors.primarySoft,
       paddingHorizontal: 6,
       paddingVertical: 2,
       borderRadius: 4,
@@ -1662,13 +1662,15 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       alignSelf: "center",
     },
     swipeDeleteAction: {
-      backgroundColor: "#EF4444",
+      backgroundColor: colors.destructive,
       justifyContent: "center",
       alignItems: "center",
       width: 80,
     },
     swipeDeleteText: {
-      color: "#FFFFFF",
+      // Sits on the destructive fill, so it takes that fill's paired ink
+      // rather than `foreground` (which is black in light mode).
+      color: colors.destructiveForeground,
       fontFamily: "NotoSansLao_600SemiBold",
       fontSize: 14,
     },

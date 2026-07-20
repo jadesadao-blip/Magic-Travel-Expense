@@ -457,7 +457,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
             pointerEvents="none"
             testID="rates-updated-toast"
           >
-            <Feather name="check-circle" size={13} color="#fff" />
+            <Feather name="check-circle" size={13} color={colors.successForeground} />
             <Text style={s.ratesUpdatedToastText}>{exchangeLog.ratesUpdatedToast}</Text>
           </Animated.View>
 
@@ -491,7 +491,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
                   onChangeText={(t) => setExchangeDate(formatDateInput(t))}
                   placeholder="YYYY-MM-DD"
                   placeholderTextColor={colors.mutedForeground}
-                  selectionColor={colors.primary}
+                  selectionColor={colors.primaryText}
                   onFocus={() => setFocusedField("date")}
                   onBlur={() => setFocusedField(null)}
                   keyboardType="numeric"
@@ -513,7 +513,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
                       }}
                       placeholder="0.00"
                       placeholderTextColor={colors.mutedForeground}
-                      selectionColor={colors.primary}
+                      selectionColor={colors.primaryText}
                       onFocus={() => setFocusedField("fromAmount")}
                       onBlur={() => setFocusedField(null)}
                       keyboardType="decimal-pad"
@@ -551,7 +551,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
                     { backgroundColor: colors.accent, borderColor: colors.border },
                   ]}
                 >
-                  <Feather name="arrow-down" size={16} color={colors.primary} />
+                  <Feather name="arrow-down" size={16} color={colors.primaryText} />
                 </View>
               </View>
 
@@ -578,7 +578,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
                       }}
                       placeholder="0.00"
                       placeholderTextColor={colors.mutedForeground}
-                      selectionColor={colors.primary}
+                      selectionColor={colors.primaryText}
                       onFocus={() => setFocusedField("toAmount")}
                       onBlur={() => setFocusedField(null)}
                       keyboardType="decimal-pad"
@@ -637,7 +637,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
                   onChangeText={setNotes}
                   placeholder={exchangeLog.notesPlaceholder}
                   placeholderTextColor={colors.mutedForeground}
-                  selectionColor={colors.primary}
+                  selectionColor={colors.primaryText}
                   onFocus={() => setFocusedField("notes")}
                   onBlur={() => setFocusedField(null)}
                   multiline
@@ -753,7 +753,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
           </Pressable>
           {uploading && (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 4 }}>
-              <ActivityIndicator size="small" color={colors.primary} />
+              <ActivityIndicator size="small" color={colors.primaryText} />
               <Text style={[s.receiptActionText, { color: colors.mutedForeground }]}>
                 {exchangeLog.uploadingLabel}
               </Text>
@@ -769,7 +769,7 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
   return StyleSheet.create({
     overlay: {
       flex: 1,
-      backgroundColor: "rgba(0,0,0,0.45)",
+      backgroundColor: colors.overlay,
       justifyContent: "flex-end",
     },
     sheet: {
@@ -821,7 +821,7 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       color: colors.foreground,
     },
     inputFocused: {
-      borderColor: colors.primary,
+      borderColor: colors.primaryBorder,
     },
     textArea: {
       minHeight: 64,
@@ -936,9 +936,11 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       width: "100%",
       height: "100%",
     },
+    // Sits over the receipt photo, so it stays a dark scrim in both schemes —
+    // which is why the spinner/label on it keep their light-on-dark colors.
     uploadOverlay: {
       ...StyleSheet.absoluteFillObject,
-      backgroundColor: "rgba(0,0,0,0.4)",
+      backgroundColor: colors.overlay,
       alignItems: "center",
       justifyContent: "center",
       gap: 8,
@@ -999,12 +1001,12 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       flexDirection: "row",
       alignItems: "center",
       gap: 6,
-      backgroundColor: "rgba(34,197,94,0.92)",
+      backgroundColor: colors.success,
       borderRadius: 20,
       paddingHorizontal: 14,
       paddingVertical: 7,
       zIndex: 100,
-      shadowColor: "#000",
+      shadowColor: colors.shadow,
       shadowOffset: { width: 0, height: 2 },
       shadowOpacity: 0.18,
       shadowRadius: 4,
@@ -1013,7 +1015,7 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
     ratesUpdatedToastText: {
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 13,
-      color: "#fff",
+      color: colors.successForeground,
     },
   });
 }

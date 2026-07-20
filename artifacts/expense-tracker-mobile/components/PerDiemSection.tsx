@@ -129,7 +129,7 @@ export function PerDiemSection({ tripId }: Props) {
       <View>
         <Text style={s.sectionTitle}>{perDiem.title}</Text>
         <View style={s.loadingBox}>
-          <ActivityIndicator color={colors.primary} />
+          <ActivityIndicator color={colors.primaryText} />
         </View>
       </View>
     );
@@ -170,9 +170,9 @@ export function PerDiemSection({ tripId }: Props) {
             disabled={generateMutation.isPending}
           >
             {generateMutation.isPending ? (
-              <ActivityIndicator size="small" color={colors.primary} />
+              <ActivityIndicator size="small" color={colors.primaryText} />
             ) : (
-              <Feather name="refresh-cw" size={12} color={colors.primary} />
+              <Feather name="refresh-cw" size={12} color={colors.primaryText} />
             )}
             <Text style={s.generateText}>
               {hasRecords ? perDiem.regenerate : perDiem.generate}
@@ -198,7 +198,7 @@ export function PerDiemSection({ tripId }: Props) {
         <>
           <View style={s.totalCard}>
             <View style={s.totalLabelRow}>
-              <Feather name="user-check" size={14} color={colors.primary} />
+              <Feather name="user-check" size={14} color={colors.primaryText} />
               <Text style={s.totalLabel}>{perDiem.totalLabel}</Text>
             </View>
             <View style={s.totalValues} testID="per-diem-total">
@@ -294,7 +294,7 @@ export function PerDiemSection({ tripId }: Props) {
                                   onChangeText={setEditRate}
                                   keyboardType="numeric"
                                   autoFocus
-                                  selectionColor={colors.primary}
+                                  selectionColor={colors.primaryText}
                                 />
                                 <Pressable
                                   testID={`per-diem-rate-save-${rec.id}`}
@@ -371,7 +371,7 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
     generateText: {
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 12,
-      color: colors.primary,
+      color: colors.primaryText,
     },
     loadingBox: {
       backgroundColor: colors.card,
@@ -382,10 +382,10 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       alignItems: "center",
     },
     errorBox: {
-      backgroundColor: colors.destructive + "1A",
+      backgroundColor: colors.destructiveSoft,
       borderRadius: colors.radiusCard,
       borderWidth: 1,
-      borderColor: colors.destructive + "4D",
+      borderColor: colors.destructive,
       padding: 16,
       alignItems: "center",
     },
@@ -436,10 +436,10 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       textAlign: "center",
     },
     totalCard: {
-      backgroundColor: colors.primary + "0D",
+      backgroundColor: colors.primarySoft,
       borderRadius: colors.radiusCard,
       borderWidth: 1,
-      borderColor: colors.primary + "33",
+      borderColor: colors.primaryBorder,
       padding: 14,
       flexDirection: "row",
       alignItems: "center",
@@ -466,7 +466,7 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
     totalValue: {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 14,
-      color: colors.primary,
+      color: colors.primaryText,
     },
     userList: {
       marginTop: 8,
@@ -541,7 +541,7 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       paddingHorizontal: 14,
       paddingVertical: 10,
       borderTopWidth: 1,
-      borderTopColor: colors.border + "66",
+      borderTopColor: colors.separator,
       gap: 8,
     },
     colDate: {
@@ -576,8 +576,8 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       alignItems: "center",
     },
     halfChipActive: {
-      backgroundColor: colors.primary + "1A",
-      borderColor: colors.primary,
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.primaryBorder,
     },
     halfChipText: {
       fontFamily: "NotoSansLao_500Medium",
@@ -585,7 +585,7 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       color: colors.mutedForeground,
     },
     halfChipTextActive: {
-      color: colors.primary,
+      color: colors.primaryText,
     },
     rateEditWrap: {
       flex: 2,
@@ -610,7 +610,7 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
     rateSave: {
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 11,
-      color: colors.primary,
+      color: colors.primaryText,
     },
     rateCancel: {
       fontFamily: "NotoSansLao_400Regular",

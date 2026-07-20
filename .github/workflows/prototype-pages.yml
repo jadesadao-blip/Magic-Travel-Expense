@@ -1,0 +1,74 @@
+# Publishes the mobile design prototype to GitHub Pages so it can be opened on
+# a phone by anyone with the link — no install, no login, no database.
+#
+# One-time setup in the repository: Settings → Pages → Source → "GitHub Actions".
+#
+# The published URL is https://<owner>.github.io/<repo>/ and the workflow sets
+# the Expo base path to /<repo> automatically, so a rename of the repository
+# needs no edit here.
+name: Prototype (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+    # Only rebuild when something the prototype actually renders has changed.
+    paths:
+      - "artifacts/expense-tracker-mobile/**"
+      - ".github/workflows/prototype-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Let a newer push cancel an in-flight deploy, but never interrupt one that is
+# already publishing — a half-written Pages deployment serves a broken site.
+concurrency:
+  group: prototype-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # --ignore-scripts skips native postinstall steps that a web-only export
+      # does not need and that fail on a headless runner.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build static prototype
+        working-directory: artifacts/expense-tracker-mobile
+        env:
+          # Pages serves a project site under /<repo>.
+          EXPO_BASE_URL: /${{ github.event.repository.name }}
+          EXPO_PUBLIC_ENABLE_PROTOTYPE: "1"
+          EXPO_OFFLINE: "1"
+        run: pnpm run build:prototype
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: artifacts/expense-tracker-mobile/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

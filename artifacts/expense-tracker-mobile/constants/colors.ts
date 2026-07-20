@@ -1,31 +1,21 @@
+import { palettes, radii } from "@/constants/theme";
+
+/**
+ * Back-compat shim over `constants/theme.ts`.
+ *
+ * The scaffold's original shape was `{ light, radius, radiusCard, radiusInput }`
+ * with the *dark* values living under the `light` key (the app was dark-only).
+ * Both schemes now exist for real, so `light` and `dark` mean what they say —
+ * but the radius aliases stay because ~29 `styles(colors)` factories read them.
+ *
+ * New code should import from `@/constants/theme` directly.
+ */
 const colors = {
-  light: {
-    text: "#ffffff",
-    tint: "#CCFF00",
-    background: "#0a0a0a",
-    foreground: "#ffffff",
-    card: "#1a1a1a",
-    cardForeground: "#ffffff",
-    primary: "#CCFF00",
-    primaryForeground: "#000000",
-    secondary: "#1f1f1f",
-    secondaryForeground: "#ffffff",
-    muted: "#1f1f1f",
-    mutedForeground: "#A1A1A1",
-    accent: "#242424",
-    accentForeground: "#CCFF00",
-    destructive: "#E81A1A",
-    destructiveForeground: "#ffffff",
-    success: "#00F072",
-    successForeground: "#000000",
-    warning: "#FF7A1A",
-    warningForeground: "#000000",
-    border: "#2a2a2a",
-    input: "#2a2a2a",
-  },
-  radius: 12,
-  radiusCard: 12,
-  radiusInput: 8,
+  light: palettes.light,
+  dark: palettes.dark,
+  radius: radii.md,
+  radiusCard: radii.lg,
+  radiusInput: radii.md,
 };
 
 export default colors;

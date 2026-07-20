@@ -418,11 +418,11 @@ export default function WaitingScreen() {
                           disabled={isTransitioning}
                         >
                           {isTransitioning ? (
-                            <ActivityIndicator size="small" color="#fff" />
+                            <ActivityIndicator size="small" color={colors.successForeground} />
                           ) : (
-                            <Feather name="check" size={13} color="#fff" />
+                            <Feather name="check" size={13} color={colors.successForeground} />
                           )}
-                          <Text style={s.actionBtnText}>{home.approve}</Text>
+                          <Text style={[s.actionBtnText, { color: colors.successForeground }]}>{home.approve}</Text>
                         </Pressable>
                         <Pressable
                           testID={`btn-reject-trip-${item.id}`}
@@ -437,8 +437,8 @@ export default function WaitingScreen() {
                           }}
                           disabled={isTransitioning}
                         >
-                          <Feather name="x" size={13} color="#fff" />
-                          <Text style={s.actionBtnText}>{home.reject}</Text>
+                          <Feather name="x" size={13} color={colors.destructiveForeground} />
+                          <Text style={[s.actionBtnText, { color: colors.destructiveForeground }]}>{home.reject}</Text>
                         </Pressable>
                       </>
                     )}
@@ -457,11 +457,11 @@ export default function WaitingScreen() {
                         disabled={isTransitioning}
                       >
                         {isTransitioning ? (
-                          <ActivityIndicator size="small" color="#fff" />
+                          <ActivityIndicator size="small" color={colors.warningForeground} />
                         ) : (
-                          <Feather name="check-circle" size={13} color="#fff" />
+                          <Feather name="check-circle" size={13} color={colors.warningForeground} />
                         )}
-                        <Text style={s.actionBtnText}>{home.clear}</Text>
+                        <Text style={[s.actionBtnText, { color: colors.warningForeground }]}>{home.clear}</Text>
                       </Pressable>
                     )}
                   </View>
@@ -492,7 +492,7 @@ export default function WaitingScreen() {
           behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
           <Pressable
-            style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.45)" }}
+            style={{ flex: 1, backgroundColor: colors.overlay }}
             onPress={handleRejectCancel}
           />
           <View
@@ -603,7 +603,7 @@ export default function WaitingScreen() {
                   style={{
                     fontFamily: "NotoSansLao_600SemiBold",
                     fontSize: 15,
-                    color: "#fff",
+                    color: colors.destructiveForeground,
                   }}
                 >
                   {home.reject}
@@ -758,12 +758,13 @@ function styles(colors: ReturnType<typeof useColors>) {
       backgroundColor: colors.destructive,
     },
     actionBtnClear: {
-      backgroundColor: "#ca8a04",
+      backgroundColor: colors.warning,
     },
+    // Color is supplied per-button, since each action sits on a different
+    // filled surface and needs that fill's own foreground token.
     actionBtnText: {
       fontFamily: "NotoSansLao_600SemiBold",
       fontSize: 13,
-      color: "#fff",
     },
     empty: {
       flex: 1,
