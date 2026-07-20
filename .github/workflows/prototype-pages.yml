@@ -57,7 +57,14 @@ jobs:
           EXPO_OFFLINE: "1"
         run: pnpm run build:prototype
 
+      # `enablement: true` makes the action create the Pages site through the
+      # API if it does not exist yet. Choosing "GitHub Actions" as the source in
+      # Settings does not by itself provision the site, so without this the
+      # first run always fails with a 404 — and the site can never be created,
+      # because creating it is what the failing step was supposed to do.
       - uses: actions/configure-pages@v5
+        with:
+          enablement: true
 
       - uses: actions/upload-pages-artifact@v3
         with:
