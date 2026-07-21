@@ -80,9 +80,14 @@ describe("room assignment", () => {
   });
 
   it("prices a shared room at its highest-level occupant", () => {
-    // L3 entitlement is 350,000; L5 is 500,000. Sharing must use the senior's.
+    // L3 entitlement is 500,000; L5 is 600,000. Sharing must use the senior's.
     const [room] = assignRooms([p("a", 3), p("b", 5)], "DOMESTIC");
-    expect(room.nightlyRate).toBe(500_000);
+    expect(room.nightlyRate).toBe(600_000);
+  });
+
+  it("leaves overseas rooms unpriced for manual USD entry", () => {
+    const rooms = assignRooms([p("a", 3), p("b", 8)], "OVERSEAS", "ໄທ");
+    expect(rooms.every((r) => r.nightlyRate === 0)).toBe(true);
   });
 
   it("houses every traveller exactly once", () => {
@@ -94,38 +99,105 @@ describe("room assignment", () => {
 
 describe("per-diem", () => {
   it("multiplies the level rate by the number of days", () => {
-    const [perDiem] = buildBudget({
-      participants: [p("a", 5)],
-      kind: "DOMESTIC",
-      days: 4,
+    // L5 domestic = 400,000/day.
+    const [perDiem] = buildBudget({ participants: [p("a", 5)], kind: "DOMESTIC", days: 4 });
+    expect(perDiem.totals.LAK).toBe(400_000 * 4);
+  });
+
+  it("uses the real published rate for every domestic level", () => {
+    const expected = [200_000, 250_000, 300_000, 350_000, 400_000, 450_000, 550_000, 600_000];
+    expected.forEach((rate, i) => {
+      const level = i + 1;
+      const [perDiem] = buildBudget({ participants: [p("x", level)], kind: "DOMESTIC", days: 1 });
+      expect(perDiem.totals.LAK).toBe(rate);
     });
-    expect(perDiem.totals.LAK).toBe(200_000 * 4);
   });
 
-  it("applies the 70% reduction when a president travels", () => {
-    const people = [p("a", 5), p("b", 8)];
-    expect(hasPresident(people)).toBe(true);
-    const [perDiem] = buildBudget({ participants: people, kind: "DOMESTIC", days: 2 });
-    // (200,000 + 300,000) × 0.7 × 2 days
-    expect(perDiem.totals.LAK).toBe((200_000 + 300_000) * 0.7 * 2);
+  describe("the 70% rule (only when a president travels)", () => {
+    it("does not reduce anyone when no president is on the trip", () => {
+      const people = [p("a", 5), p("b", 7)];
+      expect(hasPresident(people)).toBe(false);
+      const [perDiem] = buildBudget({ participants: people, kind: "DOMESTIC", days: 2 });
+      expect(perDiem.totals.LAK).toBe((400_000 + 550_000) * 2);
+    });
+
+    it("domestic: reduces every non-president, president stays full", () => {
+      const people = [p("a", 5), p("b", 8)];
+      const [perDiem] = buildBudget({ participants: people, kind: "DOMESTIC", days: 2 });
+      // L5 at 70%, L8 president at full.
+      expect(perDiem.totals.LAK).toBe((400_000 * 0.7 + 600_000) * 2);
+    });
+
+    it("domestic: reduction is gender-blind", () => {
+      const male = buildBudget({
+        participants: [p("m", 4, "MALE"), p("pres", 8)],
+        kind: "DOMESTIC",
+        days: 1,
+      })[0].totals.LAK;
+      const female = buildBudget({
+        participants: [p("f", 4, "FEMALE"), p("pres", 8)],
+        kind: "DOMESTIC",
+        days: 1,
+      })[0].totals.LAK;
+      expect(male).toBe(female);
+    });
+
+    it("overseas: reduces females, males keep the full rate", () => {
+      const people = [p("m", 5, "MALE"), p("f", 5, "FEMALE"), p("pres", 8, "MALE")];
+      const [perDiem] = buildBudget({
+        participants: people,
+        kind: "OVERSEAS",
+        country: "ຈີນ",
+        days: 1,
+      });
+      // ຈີນ tier for L5 (tier "L4–5") = 80; L8 = 120. Female L5 reduced, males full.
+      expect(perDiem.totals.USD).toBe(80 + 80 * 0.7 + 120);
+    });
+
+    it("overseas: a female president is also reduced", () => {
+      const [perDiem] = buildBudget({
+        participants: [p("pres", 8, "FEMALE")],
+        kind: "OVERSEAS",
+        country: "ຈີນ",
+        days: 1,
+      });
+      expect(perDiem.totals.USD).toBe(120 * 0.7);
+    });
+
+    it("infers female from a Lao ນາງ title when gender is unspecified", () => {
+      const guest: Participant = { id: "g", name: "ນາງ ກ", level: 4, gender: "UNSPECIFIED" };
+      const [perDiem] = buildBudget({
+        participants: [guest, p("pres", 8)],
+        kind: "OVERSEAS",
+        country: "ໄທ",
+        days: 1,
+      });
+      // ໄທ L4 tier = 70, reduced; ໄທ L8 = 110 full. 70×0.7 + 110.
+      expect(perDiem.totals.USD).toBe(70 * 0.7 + 110);
+    });
   });
 
-  it("does not reduce when no president travels", () => {
-    const people = [p("a", 5), p("b", 7)];
-    expect(hasPresident(people)).toBe(false);
-    const [perDiem] = buildBudget({ participants: people, kind: "DOMESTIC", days: 2 });
-    expect(perDiem.totals.LAK).toBe((200_000 + 250_000) * 2);
-  });
-
-  it("bills overseas per-diem in USD at the country rate", () => {
+  it("bills overseas per-diem in USD by country and level tier", () => {
+    // ຈີນ L5 sits in the L4–5 tier = 80.
     const [perDiem] = buildBudget({
       participants: [p("a", 5)],
       kind: "OVERSEAS",
       country: "ຈີນ",
       days: 3,
     });
-    expect(perDiem.totals.USD).toBe(45 * 3);
+    expect(perDiem.totals.USD).toBe(80 * 3);
     expect(perDiem.totals.LAK).toBe(0);
+  });
+
+  it("falls back to the reserve table for an unlisted country", () => {
+    // L1 fallback tier = 60.
+    const [perDiem] = buildBudget({
+      participants: [p("a", 1)],
+      kind: "OVERSEAS",
+      country: "ບຣາຊິວ",
+      days: 1,
+    });
+    expect(perDiem.totals.USD).toBe(60);
   });
 });
 
@@ -189,8 +261,8 @@ describe("generated categories", () => {
   it("prices lodging by nights, not days", () => {
     const cats = buildBudget({ participants: [p("a", 8)], kind: "DOMESTIC", days: 3 });
     const lodging = cats.find((c) => c.name === "ຄ່າທີ່ພັກ")!;
-    // 2 nights for a 3-day trip, at the L8 rate.
-    expect(lodging.totals.LAK).toBe(1_000_000 * 2);
+    // 2 nights for a 3-day trip, at the L8 rate (1,080,000/night).
+    expect(lodging.totals.LAK).toBe(1_080_000 * 2);
   });
 });
 

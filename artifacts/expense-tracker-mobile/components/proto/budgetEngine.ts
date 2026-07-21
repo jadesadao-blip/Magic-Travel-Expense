@@ -9,12 +9,15 @@
  *
  * Rules implemented (from company policy):
  *  • Per-diem  — days × rate for the traveller's level; LAK domestic, USD
- *                overseas. Reduced to 70% when a president-level traveller is
- *                on the trip and hospitality is therefore provided.
+ *                overseas (rate varies by country and level tier). When a
+ *                president travels the rate drops to 70% — for every non-
+ *                president on a domestic trip, and for every female traveller
+ *                (a female president included) on an overseas trip.
  *  • Lodging   — L7 and above get a single room; L1–L6 share, two per room,
- *                never mixing genders. A room is priced at its highest-level
- *                occupant's entitlement.
- *  • Flights   — one line per traveller, amount entered manually.
+ *                never mixing genders. Domestic rooms are priced at the
+ *                highest-level occupant's entitlement; overseas rooms are
+ *                entered by hand in USD, since foreign prices can't be estimated.
+ *  • Flights   — one line per traveller, actual amount entered.
  *  • Visa      — same, overseas only.
  */
 
@@ -31,31 +34,113 @@ export interface Participant {
   isGuest?: boolean;
 }
 
-/** Level → domestic entitlement, in LAK. Mirrors the `employee_levels` table. */
-const DOMESTIC_RATES: Record<number, { perDiem: number; hotel: number }> = {
-  1: { perDiem: 120_000, hotel: 250_000 },
-  2: { perDiem: 120_000, hotel: 250_000 },
-  3: { perDiem: 150_000, hotel: 350_000 },
-  4: { perDiem: 150_000, hotel: 350_000 },
-  5: { perDiem: 200_000, hotel: 500_000 },
-  6: { perDiem: 200_000, hotel: 500_000 },
-  7: { perDiem: 250_000, hotel: 700_000 },
-  8: { perDiem: 300_000, hotel: 1_000_000 },
+/**
+ * Level → domestic entitlement, in LAK per day / per night.
+ * Mirrors the `employee_levels` table.
+ */
+export const DOMESTIC_RATES: Record<number, { perDiem: number; hotel: number }> = {
+  1: { perDiem: 200_000, hotel: 450_000 },
+  2: { perDiem: 250_000, hotel: 450_000 },
+  3: { perDiem: 300_000, hotel: 500_000 },
+  4: { perDiem: 350_000, hotel: 600_000 },
+  5: { perDiem: 400_000, hotel: 600_000 },
+  6: { perDiem: 450_000, hotel: 750_000 },
+  7: { perDiem: 550_000, hotel: 850_000 },
+  8: { perDiem: 600_000, hotel: 1_080_000 },
 };
 
-/** Country → overseas entitlement, in USD per person per day/night. */
-export const OVERSEAS_RATES: Record<string, { meal: number; hotel: number }> = {
-  ໄທ: { meal: 35, hotel: 60 },
-  ຫວຽດນາມ: { meal: 35, hotel: 65 },
-  ຈີນ: { meal: 45, hotel: 90 },
-  ສິງກະໂປ: { meal: 60, hotel: 130 },
-  ຍີ່ປຸ່ນ: { meal: 70, hotel: 150 },
+/**
+ * Overseas per-diem, in USD per person per day, indexed by level tier.
+ *
+ * The policy groups levels into six tiers — L1, L2–3, L4–5, L6, L7, L8 — and
+ * publishes a rate per country per tier. Accommodation is NOT here: overseas
+ * hotel prices vary too much to estimate, so they are entered by hand per room.
+ */
+/** Maps a level to its tier index (0–5): L1, L2–3, L4–5, L6, L7, L8. */
+function overseasTier(level: number): number {
+  if (level >= 8) return 5;
+  if (level >= 7) return 4;
+  if (level >= 6) return 3;
+  if (level >= 4) return 2;
+  if (level >= 2) return 1;
+  return 0;
+}
+
+/** Country → USD meal rate by tier [L1, L2–3, L4–5, L6, L7, L8]. */
+export const OVERSEAS_MEAL: Record<string, readonly number[]> = {
+  ໄທ: [50, 60, 70, 80, 90, 110],
+  ມຽນມາ: [50, 60, 70, 80, 90, 110],
+  ຫວຽດນາມ: [50, 60, 70, 80, 90, 110],
+  ກຳປູເຈຍ: [50, 60, 70, 80, 90, 110],
+  ຈີນ: [55, 65, 80, 90, 100, 120],
+  ສິງກະໂປ: [60, 70, 85, 95, 105, 130],
+  ຍີ່ປຸ່ນ: [70, 85, 100, 110, 120, 150],
+  ເກົາຫຼີໃຕ້: [70, 85, 100, 110, 120, 150],
+  ສະຫະລັດອາເມລິກາ: [70, 85, 100, 110, 120, 150],
+  ຝຣັ່ງ: [70, 85, 100, 110, 120, 150],
+};
+
+/** Used for any country not in the table, grouped the same way by tier. */
+export const OVERSEAS_FALLBACK: readonly number[] = [60, 70, 85, 95, 105, 130];
+
+/** USD meal rate for a level travelling to a country. */
+export function overseasMeal(country: string, level: number): number {
+  const tiers = OVERSEAS_MEAL[country] ?? OVERSEAS_FALLBACK;
+  return tiers[overseasTier(level)];
+}
+
+/** Reference nightly hotel guidance in USD, shown on the Policy screen only. */
+export const OVERSEAS_HOTEL_GUIDE: Record<string, number> = {
+  ໄທ: 60,
+  ມຽນມາ: 55,
+  ຫວຽດນາມ: 65,
+  ຈີນ: 90,
+  ສິງກະໂປ: 130,
+  ຍີ່ປຸ່ນ: 150,
+  ສະຫະລັດອາເມລິກາ: 160,
+  ຝຣັ່ງ: 150,
 };
 
 const PRESIDENT_LEVEL = 8;
 const PRESIDENT_REDUCTION = 0.7;
 /** Occupants per shared room. */
 const SHARED_ROOM_SIZE = 2;
+
+/** Lao title markers that indicate a female traveller. */
+const FEMALE_MARKERS = ["ນາງ", "ນ.", "ms.", "mrs.", "miss", "ທ້າວຍິງ"];
+
+/**
+ * Whether a participant counts as female for the 70% overseas rule.
+ *
+ * The stored gender wins; when it is unspecified the policy says to read the
+ * title in front of the name (Ms./Mrs./Miss, or ນາງ in Lao). Guessing from a
+ * bare name would be wrong more often than not, so an unmarked unspecified
+ * traveller is treated as not-female — the full rate — rather than reduced.
+ */
+export function isFemale(p: Participant): boolean {
+  if (p.gender === "FEMALE") return true;
+  if (p.gender === "MALE") return false;
+  const name = p.name.toLowerCase();
+  return FEMALE_MARKERS.some((m) => name.includes(m.toLowerCase()));
+}
+
+/**
+ * Per-diem multiplier for one traveller.
+ *
+ * The reduction only exists when a president is on the trip. Given that:
+ *  • Domestic — everyone who is not the president is reduced to 70%.
+ *  • Overseas — every female traveller (a female president included) is reduced;
+ *    male travellers keep the full rate.
+ */
+export function perDiemMultiplier(
+  p: Participant,
+  kind: DestinationKind,
+  presidentPresent: boolean,
+): number {
+  if (!presidentPresent) return 1;
+  if (kind === "OVERSEAS") return isFemale(p) ? PRESIDENT_REDUCTION : 1;
+  return p.level >= PRESIDENT_LEVEL ? 1 : PRESIDENT_REDUCTION;
+}
 
 export interface BudgetLine {
   /** Stable identity, so a typed amount survives re-renders. */
@@ -123,12 +208,13 @@ export interface Room {
 export function assignRooms(
   participants: readonly Participant[],
   kind: DestinationKind,
-  country?: string,
+  _country?: string,
 ): Room[] {
+  // Domestic rooms are priced from the level table. Overseas rooms are billed
+  // at whatever the hotel actually charges, which the traveller enters per
+  // room — so the estimate starts at 0 and the room line is left editable.
   const rate = (level: number) =>
-    kind === "DOMESTIC"
-      ? (DOMESTIC_RATES[level] ?? DOMESTIC_RATES[1]).hotel
-      : (OVERSEAS_RATES[country ?? ""] ?? { hotel: 60 }).hotel;
+    kind === "DOMESTIC" ? (DOMESTIC_RATES[level] ?? DOMESTIC_RATES[1]).hotel : 0;
 
   const rooms: Room[] = [];
   const seniors = participants.filter((p) => p.level >= 7);
@@ -168,34 +254,39 @@ export function buildBudget(input: BudgetInput): BudgetCategory[] {
   const nights = nightsBetween(days);
   const overseas = kind === "OVERSEAS";
   const currency = overseas ? "USD" : "LAK";
-  const reduce = hasPresident(participants);
-  const multiplier = reduce ? PRESIDENT_REDUCTION : 1;
+  const president = hasPresident(participants);
 
-  // ── Per-diem — pulled from policy, not editable ─────────────────────────
+  // ── Per-diem — pulled from policy per level and destination, not editable ─
   const perDiemLines: BudgetLine[] = participants.map((p) => {
     const base = overseas
-      ? (OVERSEAS_RATES[country ?? ""] ?? { meal: 35 }).meal
+      ? overseasMeal(country ?? "", p.level)
       : (DOMESTIC_RATES[p.level] ?? DOMESTIC_RATES[1]).perDiem;
-    const rate = base * multiplier;
+    const mult = perDiemMultiplier(p, kind, president);
+    const rate = base * mult;
+    const reduced = mult < 1;
     return {
       id: `pd:${p.id}`,
       personName: p.name,
       label: p.name,
-      detail: `ລະດັບ ${p.level} · ${days} ວັນ × ${fmt(rate, currency)}${reduce ? " (70%)" : ""}`,
+      detail: `ລະດັບ ${p.level} · ${days} ວັນ × ${fmt(rate, currency)}${reduced ? " (70%)" : ""}`,
       amount: rate * days,
       currency,
     };
   });
 
-  // ── Accommodation — estimate pre-filled, editable to the real invoice ────
+  // ── Accommodation ────────────────────────────────────────────────────────
+  // Domestic: policy estimate pre-filled, editable to the real invoice.
+  // Overseas: no estimate — the traveller enters the actual USD room price.
   const rooms = assignRooms(participants, kind, country);
   const lodgingLines: BudgetLine[] = rooms.map((room, i) => ({
     id: `lodge:${i}`,
     label: room.occupants.map((o) => o.name).join(", "),
-    detail: `${room.kind === "SINGLE" ? "ຫ້ອງດ່ຽວ" : "ຫ້ອງລວມ"} · ${nights} ຄືນ × ${fmt(
-      room.nightlyRate,
-      currency,
-    )} (ໂດຍປະມານ)`,
+    detail: overseas
+      ? `${room.kind === "SINGLE" ? "ຫ້ອງດ່ຽວ" : "ຫ້ອງລວມ"} · ${nights} ຄືນ · ໃສ່ລາຄາ USD/ຫ້ອງ`
+      : `${room.kind === "SINGLE" ? "ຫ້ອງດ່ຽວ" : "ຫ້ອງລວມ"} · ${nights} ຄືນ × ${fmt(
+          room.nightlyRate,
+          currency,
+        )} (ໂດຍປະມານ)`,
     amount: room.nightlyRate * nights,
     currency,
     editable: true,

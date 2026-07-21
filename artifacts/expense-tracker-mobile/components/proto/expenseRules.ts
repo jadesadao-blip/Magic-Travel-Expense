@@ -1,4 +1,4 @@
-import type { Participant } from "@/components/proto/budgetEngine";
+import { DOMESTIC_RATES, type Participant } from "@/components/proto/budgetEngine";
 
 /**
  * Validation and split arithmetic for the expense form.
@@ -78,17 +78,16 @@ export function validateSplit(
   return null;
 }
 
-/** Nightly accommodation entitlement by employee level, in LAK. */
-const HOTEL_ENTITLEMENT: Record<number, number> = {
-  1: 250_000,
-  2: 250_000,
-  3: 350_000,
-  4: 350_000,
-  5: 500_000,
-  6: 500_000,
-  7: 700_000,
-  8: 1_000_000,
-};
+/**
+ * Nightly accommodation entitlement by level, in LAK.
+ *
+ * Sourced from the engine's rate table rather than duplicated — the two drifting
+ * apart is exactly how a domestic room passes the create-trip estimate but
+ * fails this check, or vice versa.
+ */
+const HOTEL_ENTITLEMENT: Record<number, number> = Object.fromEntries(
+  Object.entries(DOMESTIC_RATES).map(([lvl, r]) => [Number(lvl), r.hotel]),
+);
 
 export interface RateWarning {
   personName: string;

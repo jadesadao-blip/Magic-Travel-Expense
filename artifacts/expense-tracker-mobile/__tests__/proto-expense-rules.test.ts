@@ -96,17 +96,17 @@ describe("validating a custom split", () => {
 
 describe("accommodation rate check", () => {
   it("passes when everyone is within entitlement", () => {
-    // L5 is entitled to 500,000/night; 2 nights at 400,000 each.
+    // L5 is entitled to 600,000/night; 2 nights at 400,000 each = 800,000.
     const warnings = checkAccommodationRates([person("a", 5)], [800_000], 2);
     expect(warnings).toEqual([]);
   });
 
   it("flags an occupant charged above their nightly entitlement", () => {
-    // L3 is entitled to 350,000/night; this is 600,000/night.
+    // L3 is entitled to 500,000/night; this bills 600,000/night over 2 nights.
     const [warning] = checkAccommodationRates([person("a", 3)], [1_200_000], 2);
-    expect(warning.entitled).toBe(350_000);
+    expect(warning.entitled).toBe(500_000);
     expect(warning.charged).toBe(600_000);
-    expect(warning.overBy).toBe(250_000);
+    expect(warning.overBy).toBe(100_000);
   });
 
   it("reports every offender, not just the first", () => {

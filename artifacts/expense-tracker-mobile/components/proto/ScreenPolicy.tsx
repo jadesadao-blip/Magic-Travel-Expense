@@ -5,6 +5,11 @@ import Animated, { useAnimatedScrollHandler, useSharedValue } from "react-native
 
 import { NavBar } from "@/components/proto/native/NavBar";
 import { InsetGroup, InsetRow } from "@/components/proto/native/InsetList";
+import {
+  DOMESTIC_RATES,
+  OVERSEAS_HOTEL_GUIDE,
+  OVERSEAS_MEAL,
+} from "@/components/proto/budgetEngine";
 import { SegmentedControl, Text } from "@/components/ui";
 import { radii, spacing } from "@/constants/theme";
 import { useColors } from "@/hooks/useColors";
@@ -22,21 +27,40 @@ import { useColors } from "@/hooks/useColors";
 
 type Tab = "domestic" | "overseas" | "rules";
 
-const DOMESTIC = [
-  { level: "ລະດັບ 1–2", perDiem: 120_000, hotel: 250_000, room: "ຫ້ອງລວມ" },
-  { level: "ລະດັບ 3–4", perDiem: 150_000, hotel: 350_000, room: "ຫ້ອງລວມ" },
-  { level: "ລະດັບ 5–6", perDiem: 200_000, hotel: 500_000, room: "ຫ້ອງດ່ຽວ" },
-  { level: "ລະດັບ 7", perDiem: 250_000, hotel: 700_000, room: "ຫ້ອງດ່ຽວ" },
-  { level: "ປະທານ (8)", perDiem: 300_000, hotel: 1_000_000, room: "ຫ້ອງດ່ຽວ" },
-];
+const LEVEL_TITLES: Record<number, string> = {
+  1: "ຜູ້ຊ່ວຍ / ຄົນຂັບລົດ",
+  2: "ພະນັກງານຊັ້ນຕົ້ນ",
+  3: "ພະນັກງານອາວຸໂສ",
+  4: "ຜູ້ຈັດການ",
+  5: "ຫົວໜ້າພະແນກ",
+  6: "ຜູ້ອຳນວຍການ",
+  7: "ຮອງປະທານ",
+  8: "ປະທານ",
+};
 
-const OVERSEAS = [
-  { country: "ໄທ", meal: 35, hotel: 60, transport: 15 },
-  { country: "ຫວຽດນາມ", meal: 35, hotel: 65, transport: 15 },
-  { country: "ຈີນ", meal: 45, hotel: 90, transport: 20 },
-  { country: "ສິງກະໂປ", meal: 60, hotel: 130, transport: 25 },
-  { country: "ຍີ່ປຸ່ນ", meal: 70, hotel: 150, transport: 30 },
-];
+// Derived from the engine so the reference table can never disagree with what
+// the create-trip form actually computes.
+const DOMESTIC = Object.entries(DOMESTIC_RATES).map(([lvl, r]) => {
+  const level = Number(lvl);
+  return {
+    level: `L${level} · ${LEVEL_TITLES[level]}`,
+    perDiem: r.perDiem,
+    hotel: r.hotel,
+    room: level >= 7 ? "ຫ້ອງດ່ຽວ" : "ຫ້ອງລວມ",
+  };
+});
+
+// Meal now depends on level tier, so each row shows the L1→L8 range; the hotel
+// column is the reference figure, with the actual price entered per trip.
+const OVERSEAS = Object.keys(OVERSEAS_MEAL).map((country) => {
+  const tiers = OVERSEAS_MEAL[country];
+  return {
+    country,
+    mealLow: tiers[0],
+    mealHigh: tiers[tiers.length - 1],
+    hotel: OVERSEAS_HOTEL_GUIDE[country],
+  };
+});
 
 const RULES: readonly { icon: React.ComponentProps<typeof Feather>["name"]; title: string; body: string }[] = [
   {
@@ -51,18 +75,28 @@ const RULES: readonly { icon: React.ComponentProps<typeof Feather>["name"]; titl
   },
   {
     icon: "percent",
-    title: "ປະທານ",
-    body: "ຜູ້ບໍລິຫານລະດັບປະທານ ຄິດເບ້ຍລ້ຽງ 70% ຂອງອັດຕາປົກກະຕິ ເມື່ອມີການລ້ຽງຮັບຮອງແລ້ວ.",
+    title: "ກົດ 70% (ເມື່ອປະທານຮ່ວມເດີນທາງ)",
+    body: "ພາຍໃນ: ທຸກຄົນທີ່ບໍ່ແມ່ນປະທານ ຄິດ 70%. ຕ່າງປະເທດ: ຜູ້ຍິງທຸກຄົນ (ລວມປະທານຍິງ) ຄິດ 70%.",
+  },
+  {
+    icon: "moon",
+    title: "ການນັບວັນ ແລະ ຄືນ",
+    body: "ອັດຕາກິນນັບທັງມື້ໄປ ແລະ ມື້ກັບ (ວັນສິ້ນສຸດ − ວັນເລີ່ມ + 1). ຄ່າທີ່ພັກນັບເປັນຄືນ (ວັນ − 1).",
+  },
+  {
+    icon: "home",
+    title: "ຫ້ອງພັກ",
+    body: "L7–L8 ຫ້ອງດ່ຽວ. L1–L6 ຫ້ອງລວມ 2 ຄົນ/ຫ້ອງ ແຍກຕາມເພດ. ພາຍໃນຄິດຕາມລະດັບສູງສຸດໃນຫ້ອງ; ຕ່າງປະເທດໃສ່ລາຄາ USD ເອງ.",
   },
   {
     icon: "clock",
     title: "ກຳນົດສົ່ງ",
-    body: "ສົ່ງຂໍອະນຸມັດພາຍໃນ 7 ວັນ ຫຼັງກັບຈາກການເດີນທາງ.",
+    body: "ສົ່ງຂໍອະນຸມັດພາຍໃນ 7 ວັນ ຫຼັງກັບຈາກການເດີນທາງ. ເມື່ອສົ່ງແລ້ວ/ອະນຸມັດ/ສະສາງ ຈະແກ້ໄຂຄ່າໃຊ້ຈ່າຍບໍ່ໄດ້.",
   },
   {
     icon: "alert-triangle",
-    title: "ເກີນງົບ",
-    body: "ລາຍຈ່າຍທີ່ເກີນງົບໝວດໃດໜຶ່ງ ຕ້ອງມີຄຳອະທິບາຍ ຈຶ່ງຈະຜ່ານການອະນຸມັດ.",
+    title: "ບໍ່ມີໃບບິນ ແລະ ເກີນງົບ",
+    body: "ລາຍການບໍ່ມີໃບບິນຕ້ອງໃສ່ໝາຍເຫດ ແລະ ບໍ່ເກີນວົງເງິນທີ່ກຳນົດ. ໝວດທີ່ເກີນງົບຕ້ອງມີຄຳອະທິບາຍ.",
   },
 ];
 
@@ -145,14 +179,11 @@ export function ScreenPolicy() {
                 <Text variant="micro" tone="muted" style={s.colWide}>
                   ປະເທດ
                 </Text>
-                <Text variant="micro" tone="muted" style={s.colNarrow}>
-                  ອາຫານ
+                <Text variant="micro" tone="muted" style={s.col}>
+                  ອາຫານ (L1–L8)
                 </Text>
                 <Text variant="micro" tone="muted" style={s.colNarrow}>
                   ທີ່ພັກ
-                </Text>
-                <Text variant="micro" tone="muted" style={s.colNarrow}>
-                  ເດີນທາງ
                 </Text>
               </View>
               {OVERSEAS.map((r, i) => (
@@ -166,20 +197,17 @@ export function ScreenPolicy() {
                   <Text variant="footnote" numberOfLines={1} style={s.colWide}>
                     {r.country}
                   </Text>
-                  <Text variant="footnote" numeric style={s.colNarrow}>
-                    ${r.meal}
+                  <Text variant="footnote" numeric style={s.col}>
+                    ${r.mealLow}–${r.mealHigh}
                   </Text>
-                  <Text variant="footnote" numeric style={s.colNarrow}>
-                    ${r.hotel}
-                  </Text>
-                  <Text variant="footnote" numeric style={s.colNarrow}>
-                    ${r.transport}
+                  <Text variant="footnote" numeric tone="muted" style={s.colNarrow}>
+                    ~${r.hotel}
                   </Text>
                 </View>
               ))}
             </View>
             <Text variant="micro" tone="muted" style={s.note}>
-              ອັດຕາຕ່າງປະເທດເປັນ USD ຕໍ່ຄົນຕໍ່ວັນ ແລະ ຄິດເປັນກີບຕາມອັດຕາທີ່ບັນທຶກໄວ້ໃນແຜນ
+              ອາຫານເປັນ USD/ຄົນ/ວັນ ແຍກຕາມລະດັບ (L1 ຫາ L8). ຄ່າທີ່ພັກເປັນຄ່າອ້າງອີງ — ຕອນສ້າງແຜນຕ້ອງໃສ່ລາຄາຫ້ອງຕົວຈິງເປັນ USD. ປະເທດອື່ນໃຊ້ຕາຕະລາງສຳຮອງ.
             </Text>
           </>
         )}

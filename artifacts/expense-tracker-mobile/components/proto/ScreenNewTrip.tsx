@@ -113,20 +113,18 @@ export function ScreenNewTrip({
   const [attachCounts, setAttachCounts] = useState<Record<string, number>>({});
 
   useEffect(() => {
-    setAmounts((prev) => {
-      const next = { ...prev };
-      let changed = false;
-      for (const cat of baseCategories) {
-        for (const line of cat.lines) {
-          // Pre-fill an estimate once; never clobber what the user has typed.
-          if (line.editable && line.amount > 0 && next[line.id] === undefined) {
-            next[line.id] = String(Math.round(line.amount));
-            changed = true;
-          }
-        }
+    // Reseed from scratch whenever the trip's structure changes (who travels,
+    // where, how long) — line ids are positional, so keeping old entries would
+    // paste a previous room's price onto a different room. Pure re-renders do
+    // not change `baseCategories`, so a value the user is typing survives.
+    const seed: Record<string, string> = {};
+    for (const cat of baseCategories) {
+      for (const line of cat.lines) {
+        if (line.editable && line.amount > 0) seed[line.id] = String(Math.round(line.amount));
       }
-      return changed ? next : prev;
-    });
+    }
+    setAmounts(seed);
+    setAttachCounts({});
   }, [baseCategories]);
 
   // Overlay the entered amounts, so category totals and the sticky footer
