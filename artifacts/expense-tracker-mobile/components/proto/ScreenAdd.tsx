@@ -18,7 +18,7 @@ import {
   type SplitMethod,
 } from "@/components/proto/expenseRules";
 import { DateSheet } from "@/components/proto/native/DatePicker";
-import { STAFF } from "@/components/proto/newTripData";
+import { CREDIT_CARDS, STAFF } from "@/components/proto/newTripData";
 import { formatLao, todayIso } from "@/utils/calendar";
 import { kip, type MockExpense } from "@/components/proto/mockData";
 import { Badge, Button, Chip, SegmentedControl, Text } from "@/components/ui";
@@ -34,7 +34,18 @@ export interface AddResult {
   description: string;
 }
 
-const PAID: readonly MockExpense["paid"][] = ["ເງິນສົດ", "ບັດເຄຣດິດ", "ເບີກລ່ວງໜ້າ"];
+/**
+ * Payment methods for a filed expense.
+ *
+ * Advance cash ("ເງິນແຮ່") is the default and comes first: on a company trip
+ * the traveller carries an advance and draws it down, so that is the common
+ * case. The corporate card is the alternative. Personal cash is intentionally
+ * not offered here — staff are not expected to front their own money.
+ */
+const PAID: readonly { value: MockExpense["paid"]; label: string }[] = [
+  { value: "ເບີກລ່ວງໜ້າ", label: "ເງິນແຮ່ (ເບີກລ່ວງໜ້າ)" },
+  { value: "ບັດເຄຣດິດ", label: "ບັດເຄຣດິດ" },
+];
 
 const CATEGORIES: readonly { name: string; icon: MockExpense["icon"] }[] = [
   { name: "ຄ່າອາຫານ", icon: "coffee" },
@@ -79,7 +90,8 @@ export function ScreenAdd({
   const colors = useColors();
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState(CATEGORIES[0]);
-  const [paid, setPaid] = useState<MockExpense["paid"]>("ເງິນສົດ");
+  // Defaults to advance cash — the money the traveller is already carrying.
+  const [paid, setPaid] = useState<MockExpense["paid"]>("ເບີກລ່ວງໜ້າ");
   const [description, setDescription] = useState("");
   const [note, setNote] = useState("");
   const [isNoBill, setIsNoBill] = useState(false);
@@ -553,9 +565,22 @@ export function ScreenAdd({
         <Field label="ວິທີຈ່າຍ">
           <View style={s.wrap}>
             {PAID.map((p) => (
-              <Chip key={p} label={p} selected={paid === p} onPress={() => setPaid(p)} />
+              <Chip
+                key={p.value}
+                label={p.label}
+                selected={paid === p.value}
+                onPress={() => setPaid(p.value)}
+              />
             ))}
           </View>
+          {paid === "ບັດເຄຣດິດ" ? (
+            <View style={[s.cardHint, { backgroundColor: colors.infoSoft }]}>
+              <Feather name="credit-card" size={13} color={colors.infoText} />
+              <Text variant="micro" style={[s.flex, { color: colors.infoText }]}>
+                {CREDIT_CARDS[0].label} · ວົງເງິນເຫຼືອ {kip(CREDIT_CARDS[0].limitLak)}
+              </Text>
+            </View>
+          ) : null}
         </Field>
 
         {/* No-bill claim: allowed, but only with a stated reason. */}
@@ -873,6 +898,13 @@ const styles = () =>
       textAlign: "right",
     },
     autoBox: { padding: spacing.md, borderRadius: radii.md },
+    cardHint: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.xs + 2,
+      padding: spacing.sm,
+      borderRadius: radii.sm,
+    },
     dateBtn: {
       flexDirection: "row",
       alignItems: "center",

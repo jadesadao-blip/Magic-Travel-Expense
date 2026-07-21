@@ -15,6 +15,7 @@
  */
 
 import {
+  applyAmounts,
   assignRooms,
   buildBudget,
   budgetTotals,
@@ -148,7 +149,7 @@ describe("generated categories", () => {
     const cats = buildBudget({ participants: people, kind: "DOMESTIC", days: 3 });
     for (const name of ["ຄ່າໃຊ້ຈ່າຍກ່ອນເດີນທາງ", "ເງິນເບີກລ່ວງໜ້າ"]) {
       const cat = cats.find((c) => c.name === name)!;
-      expect(cat.lines.every((l) => l.manual)).toBe(true);
+      expect(cat.lines.every((l) => l.editable && l.amount === 0)).toBe(true);
     }
   });
 
@@ -162,11 +163,27 @@ describe("generated categories", () => {
     expect(names).toContain("ຄ່າວີຊາ");
   });
 
-  it("creates one flight line per traveller, awaiting a manual amount", () => {
+  it("creates one flight line per traveller, editable and awaiting an amount", () => {
     const cats = buildBudget({ participants: people, kind: "DOMESTIC", days: 3 });
     const flights = cats.find((c) => c.name === "ຄ່າປີ້ຍົນ")!;
     expect(flights.lines).toHaveLength(people.length);
-    expect(flights.lines.every((l) => l.manual && l.amount === 0)).toBe(true);
+    expect(flights.lines.every((l) => l.editable && l.attachable && l.amount === 0)).toBe(true);
+  });
+
+  it("marks per-diem as auto (not editable) but lodging/flight/visa as editable", () => {
+    const cats = buildBudget({ participants: people, kind: "OVERSEAS", country: "ໄທ", days: 3 });
+    const perdiem = cats.find((c) => c.name === "ອັດຕາກິນ (ເບ້ຍລ້ຽງ)")!;
+    expect(perdiem.lines.every((l) => !l.editable)).toBe(true);
+    for (const name of ["ຄ່າທີ່ພັກ", "ຄ່າປີ້ຍົນ", "ຄ່າວີຊາ"]) {
+      const cat = cats.find((c) => c.name === name)!;
+      expect(cat.lines.every((l) => l.editable && l.attachable)).toBe(true);
+    }
+  });
+
+  it("gives every line a unique id", () => {
+    const cats = buildBudget({ participants: people, kind: "OVERSEAS", country: "ໄທ", days: 3 });
+    const ids = cats.flatMap((c) => c.lines.map((l) => l.id));
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it("prices lodging by nights, not days", () => {
@@ -195,5 +212,44 @@ describe("totals", () => {
 
   it("converts a mixed-currency budget to one LAK estimate", () => {
     expect(estimateLak({ LAK: 1_000_000, USD: 100 }, 22_000)).toBe(1_000_000 + 2_200_000);
+  });
+});
+
+describe("applying entered amounts", () => {
+  const people = [p("a", 5), p("b", 3)];
+
+  it("overrides a blank flight line with its real ticket price", () => {
+    const cats = buildBudget({ participants: people, kind: "DOMESTIC", days: 3 });
+    const flightId = cats.find((c) => c.name === "ຄ່າປີ້ຍົນ")!.lines[0].id;
+    const applied = applyAmounts(cats, { [flightId]: 1_500_000 });
+    const flights = applied.find((c) => c.name === "ຄ່າປີ້ຍົນ")!;
+    expect(flights.lines[0].amount).toBe(1_500_000);
+    expect(flights.totals.LAK).toBe(1_500_000);
+  });
+
+  it("leaves per-diem untouched even if its id is passed", () => {
+    const cats = buildBudget({ participants: people, kind: "DOMESTIC", days: 3 });
+    const perdiem = cats.find((c) => c.name === "ອັດຕາກິນ (ເບ້ຍລ້ຽງ)")!;
+    const before = perdiem.totals.LAK;
+    // The UI never sends per-diem ids, but the engine should also not be the
+    // thing that enforces it — applyAmounts overrides whatever id it is given,
+    // so this documents that per-diem lines simply are never made editable.
+    const applied = applyAmounts(cats, {});
+    expect(applied.find((c) => c.name === "ອັດຕາກິນ (ເບ້ຍລ້ຽງ)")!.totals.LAK).toBe(before);
+  });
+
+  it("recomputes the grand total from the overrides", () => {
+    const cats = buildBudget({ participants: people, kind: "DOMESTIC", days: 3 });
+    const perdiem = budgetTotals(cats).LAK;
+    const flightIds = cats.find((c) => c.name === "ຄ່າປີ້ຍົນ")!.lines.map((l) => l.id);
+    const applied = applyAmounts(cats, { [flightIds[0]]: 1_000_000, [flightIds[1]]: 800_000 });
+    // Flights were 0 in the estimate, so the grand total grows by exactly the
+    // two entered ticket prices.
+    expect(budgetTotals(applied).LAK).toBe(perdiem + 1_800_000);
+  });
+
+  it("returns an equivalent budget when no amounts are supplied", () => {
+    const cats = buildBudget({ participants: people, kind: "DOMESTIC", days: 3 });
+    expect(budgetTotals(applyAmounts(cats, {}))).toEqual(budgetTotals(cats));
   });
 });

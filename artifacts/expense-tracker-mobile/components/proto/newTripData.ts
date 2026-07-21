@@ -95,6 +95,12 @@ export const CURRENCY_CATALOG: readonly { code: string; name: string; seedRate: 
   { code: "AUD", name: "ໂດລາ ອົດສະຕຣາລີ", seedRate: 14_500 },
 ];
 
+/** Corporate cards and their remaining limits, in LAK. */
+export const CREDIT_CARDS: readonly { id: string; label: string; limitLak: number }[] = [
+  { id: "c1", label: "BCEL Visa · ****4021", limitLak: 30_000_000 },
+  { id: "c2", label: "JDB Master · ****7788", limitLak: 15_000_000 },
+];
+
 /** Seed exchange rates against LAK; editable on the form. */
 export const DEFAULT_RATES: Record<string, number> = {
   USD: 22_000,

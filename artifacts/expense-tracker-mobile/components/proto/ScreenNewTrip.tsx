@@ -1,8 +1,9 @@
 import { Feather } from "@expo/vector-icons";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 
 import {
+  applyAmounts,
   buildBudget,
   budgetTotals,
   estimateLak,
@@ -94,7 +95,7 @@ export function ScreenNewTrip({
   // of truth for trip length is how a budget ends up disagreeing with its dates.
   const days = range.start && range.end ? daysBetween(range.start, range.end) : 0;
 
-  const categories = useMemo(
+  const baseCategories = useMemo(
     () =>
       buildBudget({
         participants,
@@ -103,6 +104,42 @@ export function ScreenNewTrip({
         days,
       }),
     [participants, kind, destination, days],
+  );
+
+  // The traveller's entered amounts, keyed by line id. Seeded from the
+  // estimate for pre-filled lines (accommodation) so the field shows a number
+  // to adjust rather than a blank the user has to reconstruct from the rate.
+  const [amounts, setAmounts] = useState<Record<string, string>>({});
+  const [attachCounts, setAttachCounts] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    setAmounts((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      for (const cat of baseCategories) {
+        for (const line of cat.lines) {
+          // Pre-fill an estimate once; never clobber what the user has typed.
+          if (line.editable && line.amount > 0 && next[line.id] === undefined) {
+            next[line.id] = String(Math.round(line.amount));
+            changed = true;
+          }
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [baseCategories]);
+
+  // Overlay the entered amounts, so category totals and the sticky footer
+  // reflect real ticket prices rather than the estimate.
+  const numericAmounts = useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const [id, v] of Object.entries(amounts)) out[id] = Number(v) || 0;
+    return out;
+  }, [amounts]);
+
+  const categories = useMemo(
+    () => applyAmounts(baseCategories, numericAmounts),
+    [baseCategories, numericAmounts],
   );
 
   const totals = budgetTotals(categories);
@@ -378,39 +415,110 @@ export function ScreenNewTrip({
                 style={[s.cat, { backgroundColor: colors.card, borderColor: colors.border }]}
               >
                 <View style={s.between}>
-                  <Text variant="subhead">{cat.name}</Text>
+                  <View style={s.flex}>
+                    <Text variant="subhead">{cat.name}</Text>
+                    {/* The one category the system fills for you, flagged so it
+                        is clear the figure came from policy, not a guess. */}
+                    {cat.name.startsWith("ອັດຕາກິນ") ? (
+                      <Text variant="micro" tone="success">
+                        ດຶງອັດຕະໂນມັດຕາມລະດັບພະນັກງານ
+                      </Text>
+                    ) : cat.lines.some((l) => l.editable) ? (
+                      <Text variant="micro" tone="muted">
+                        ໃສ່ຈຳນວນຕົວຈິງ ແລະ ແນບເອກະສານໄດ້
+                      </Text>
+                    ) : null}
+                  </View>
                   <Text variant="subhead" numeric>
                     {cat.totals.USD > 0
                       ? `$${cat.totals.USD.toLocaleString("en-US")}`
                       : `${Math.round(cat.totals.LAK).toLocaleString("en-US")} ₭`}
                   </Text>
                 </View>
-                {cat.lines.map((line, i) => (
-                  <View key={`${line.label}-${i}`} style={s.line}>
-                    <View style={s.flex}>
-                      <Text variant="footnote" numberOfLines={1}>
-                        {line.label}
-                      </Text>
-                      <Text variant="micro" tone="muted" numberOfLines={1}>
-                        {line.detail}
-                      </Text>
+                {cat.lines.map((line) => (
+                  <View key={line.id} style={s.lineBlock}>
+                    <View style={s.line}>
+                      <View style={s.flex}>
+                        <Text variant="footnote" numberOfLines={1}>
+                          {line.label}
+                        </Text>
+                        <Text variant="micro" tone="muted" numberOfLines={1}>
+                          {line.detail}
+                        </Text>
+                      </View>
+                      {line.editable ? (
+                        <View style={s.amountEntry}>
+                          <Text variant="footnote" tone="muted">
+                            {line.currency === "USD" ? "$" : "₭"}
+                          </Text>
+                          <TextInput
+                            testID={`proto-amount-${line.id}`}
+                            value={amounts[line.id] ?? ""}
+                            onChangeText={(v) =>
+                              setAmounts((prev) => ({ ...prev, [line.id]: v.replace(/[^0-9]/g, "") }))
+                            }
+                            keyboardType="numeric"
+                            placeholder="0"
+                            placeholderTextColor={colors.mutedForeground}
+                            selectionColor={colors.primaryText}
+                            style={[
+                              s.amountInput,
+                              {
+                                backgroundColor: colors.secondary,
+                                borderColor: colors.border,
+                                color: colors.foreground,
+                              },
+                            ]}
+                          />
+                        </View>
+                      ) : (
+                        <Text variant="footnote" numeric>
+                          {line.currency === "USD"
+                            ? `$${line.amount.toLocaleString("en-US")}`
+                            : `${Math.round(line.amount).toLocaleString("en-US")} ₭`}
+                        </Text>
+                      )}
                     </View>
-                    {line.manual ? (
-                      <Badge label="ໃສ່ເອງ" tone="neutral" />
-                    ) : (
-                      <Text variant="footnote" numeric>
-                        {line.currency === "USD"
-                          ? `$${line.amount.toLocaleString("en-US")}`
-                          : `${Math.round(line.amount).toLocaleString("en-US")} ₭`}
-                      </Text>
-                    )}
+
+                    {/* Document upload for the categories that need proof:
+                        the ticket, the hotel invoice, the visa receipt. */}
+                    {line.attachable ? (
+                      <Pressable
+                        testID={`proto-attach-${line.id}`}
+                        accessibilityRole="button"
+                        onPress={() => {
+                          tapFeedback();
+                          setAttachCounts((prev) => ({
+                            ...prev,
+                            [line.id]: (prev[line.id] ?? 0) + 1,
+                          }));
+                        }}
+                        style={s.attachRow}
+                      >
+                        <Feather
+                          name={attachCounts[line.id] ? "check-circle" : "paperclip"}
+                          size={13}
+                          color={attachCounts[line.id] ? colors.successText : colors.primaryText}
+                        />
+                        <Text
+                          variant="micro"
+                          style={{
+                            color: attachCounts[line.id] ? colors.successText : colors.primaryText,
+                          }}
+                        >
+                          {attachCounts[line.id]
+                            ? `ແນບເອກະສານແລ້ວ ${attachCounts[line.id]} ໄຟລ໌`
+                            : "ແນບໃບບິນ / ໃບເສັດ"}
+                        </Text>
+                      </Pressable>
+                    ) : null}
                   </View>
                 ))}
               </View>
             ))}
 
             <Text variant="micro" tone="muted" style={s.note}>
-              ໝວດ ແລະ ລາຍການເພີ່ມເຕີມ ແກ້ໄຂໄດ້ພາຍຫຼັງສ້າງແຜນແລ້ວ
+              ອັດຕາກິນຄິດຕາມນະໂຍບາຍໂດຍອັດຕະໂນມັດ · ຄ່າປີ້ຍົນ ຄ່າທີ່ພັກ ຄ່າວີຊາ ໃສ່ຕົວຈິງ ແລະ ແນບໃບບິນໄດ້
             </Text>
           </>
         )}
@@ -637,7 +745,25 @@ const styles = () =>
       borderWidth: StyleSheet.hairlineWidth,
       gap: spacing.sm,
     },
+    lineBlock: { gap: spacing.xs },
     line: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+    amountEntry: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
+    amountInput: {
+      minWidth: 96,
+      height: 34,
+      borderRadius: radii.sm,
+      borderWidth: StyleSheet.hairlineWidth,
+      paddingHorizontal: spacing.sm,
+      fontFamily: "Inter_500Medium",
+      fontSize: 14,
+      textAlign: "right",
+    },
+    attachRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.xs + 1,
+      paddingBottom: spacing.xs,
+    },
     note: { textAlign: "center" },
     footer: {
       padding: spacing.lg,

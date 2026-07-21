@@ -58,15 +58,25 @@ const PRESIDENT_REDUCTION = 0.7;
 const SHARED_ROOM_SIZE = 2;
 
 export interface BudgetLine {
+  /** Stable identity, so a typed amount survives re-renders. */
+  id: string;
   /** Who the line is for; absent for whole-trip lines. */
   personName?: string;
   label: string;
   /** Quantity × unit, shown so the traveller can check the arithmetic. */
   detail: string;
+  /** Computed estimate, or 0 for lines the user must fill in. */
   amount: number;
   currency: "LAK" | "USD";
-  /** True when the amount must be filled in by hand. */
-  manual?: boolean;
+  /**
+   * Whether the traveller can type the real amount over the estimate.
+   * Per-diem is `false` — it is pulled from policy by level and not negotiable.
+   * Flights, lodging and visas are `true`: the estimate is a starting point,
+   * and the actual ticket or invoice is what gets reimbursed.
+   */
+  editable?: boolean;
+  /** Whether a supporting document (ticket, invoice) can be attached. */
+  attachable?: boolean;
 }
 
 export interface BudgetCategory {
@@ -161,95 +171,139 @@ export function buildBudget(input: BudgetInput): BudgetCategory[] {
   const reduce = hasPresident(participants);
   const multiplier = reduce ? PRESIDENT_REDUCTION : 1;
 
-  const sum = (lines: BudgetLine[]) => ({
-    LAK: lines.filter((l) => l.currency === "LAK").reduce((a, l) => a + l.amount, 0),
-    USD: lines.filter((l) => l.currency === "USD").reduce((a, l) => a + l.amount, 0),
-  });
-
-  // ── Per-diem ────────────────────────────────────────────────────────────
+  // ── Per-diem — pulled from policy, not editable ─────────────────────────
   const perDiemLines: BudgetLine[] = participants.map((p) => {
     const base = overseas
       ? (OVERSEAS_RATES[country ?? ""] ?? { meal: 35 }).meal
       : (DOMESTIC_RATES[p.level] ?? DOMESTIC_RATES[1]).perDiem;
     const rate = base * multiplier;
     return {
+      id: `pd:${p.id}`,
       personName: p.name,
       label: p.name,
-      detail: `${days} ວັນ × ${fmt(rate, currency)}${reduce ? " (70%)" : ""}`,
+      detail: `ລະດັບ ${p.level} · ${days} ວັນ × ${fmt(rate, currency)}${reduce ? " (70%)" : ""}`,
       amount: rate * days,
       currency,
     };
   });
 
-  // ── Accommodation ───────────────────────────────────────────────────────
+  // ── Accommodation — estimate pre-filled, editable to the real invoice ────
   const rooms = assignRooms(participants, kind, country);
-  const lodgingLines: BudgetLine[] = rooms.map((room) => ({
+  const lodgingLines: BudgetLine[] = rooms.map((room, i) => ({
+    id: `lodge:${i}`,
     label: room.occupants.map((o) => o.name).join(", "),
     detail: `${room.kind === "SINGLE" ? "ຫ້ອງດ່ຽວ" : "ຫ້ອງລວມ"} · ${nights} ຄືນ × ${fmt(
       room.nightlyRate,
       currency,
-    )}`,
+    )} (ໂດຍປະມານ)`,
     amount: room.nightlyRate * nights,
     currency,
+    editable: true,
+    attachable: true,
   }));
 
-  // ── Flights and visas ───────────────────────────────────────────────────
+  // ── Flights and visas — one line per traveller, real amount + document ───
   const flightLines: BudgetLine[] = participants.map((p) => ({
+    id: `flight:${p.id}`,
     personName: p.name,
     label: p.name,
-    detail: "ໃສ່ຈຳນວນເງິນເອງ",
+    detail: "ໃສ່ຄ່າປີ້ຍົນຕົວຈິງ",
     amount: 0,
     currency: "LAK",
-    manual: true,
+    editable: true,
+    attachable: true,
   }));
-
-  /** One blank, hand-entered line per traveller. */
-  const perPersonManual = (): BudgetLine[] =>
-    participants.map((p) => ({
-      personName: p.name,
-      label: p.name,
-      detail: "ໃສ່ຈຳນວນເງິນເອງ",
-      amount: 0,
-      currency: "LAK",
-      manual: true,
-    }));
 
   const categories: BudgetCategory[] = [
     // Named "ອັດຕາກິນ" to match the term used elsewhere in the system; the
     // parenthetical keeps it findable for anyone who knows it as ເບ້ຍລ້ຽງ.
-    { name: "ອັດຕາກິນ (ເບ້ຍລ້ຽງ)", lines: perDiemLines, totals: sum(perDiemLines) },
-    { name: "ຄ່າທີ່ພັກ", lines: lodgingLines, totals: sum(lodgingLines) },
-    { name: "ຄ່າປີ້ຍົນ", lines: flightLines, totals: sum(flightLines) },
+    { name: "ອັດຕາກິນ (ເບ້ຍລ້ຽງ)", lines: perDiemLines, totals: sumLines(perDiemLines) },
+    { name: "ຄ່າທີ່ພັກ", lines: lodgingLines, totals: sumLines(lodgingLines) },
+    { name: "ຄ່າປີ້ຍົນ", lines: flightLines, totals: sumLines(flightLines) },
   ];
 
   if (overseas) {
-    const visaLines = perPersonManual();
-    categories.push({ name: "ຄ່າວີຊາ", lines: visaLines, totals: sum(visaLines) });
+    const visaLines: BudgetLine[] = participants.map((p) => ({
+      id: `visa:${p.id}`,
+      personName: p.name,
+      label: p.name,
+      detail: "ໃສ່ຄ່າວີຊາຕົວຈິງ",
+      amount: 0,
+      currency: "LAK",
+      editable: true,
+      attachable: true,
+    }));
+    categories.push({ name: "ຄ່າວີຊາ", lines: visaLines, totals: sumLines(visaLines) });
   }
 
   // Costs incurred before departure — registration, insurance, printing. One
   // whole-trip line rather than per person, since these are rarely split.
   const prepaidLines: BudgetLine[] = [
-    { label: "ຄ່າລົງທະບຽນ / ປະກັນໄພ / ອື່ນໆ", detail: "ໃສ່ຈຳນວນເງິນເອງ", amount: 0, currency: "LAK", manual: true },
+    {
+      id: "prepaid",
+      label: "ຄ່າລົງທະບຽນ / ປະກັນໄພ / ອື່ນໆ",
+      detail: "ໃສ່ຈຳນວນເງິນເອງ",
+      amount: 0,
+      currency: "LAK",
+      editable: true,
+      attachable: true,
+    },
   ];
   categories.push({
     name: "ຄ່າໃຊ້ຈ່າຍກ່ອນເດີນທາງ",
     lines: prepaidLines,
-    totals: sum(prepaidLines),
+    totals: sumLines(prepaidLines),
   });
 
   // Petty cash carried for incidentals. Drawn down by expenses filed against
   // the ເງິນເບີກລ່ວງໜ້າ category during the trip.
   const advanceLines: BudgetLine[] = [
-    { label: "ເງິນສົດຕິດຕົວ", detail: "ຮັບຮອງ VIP · ທິບ · ຊັກເຄື່ອງ", amount: 0, currency: "LAK", manual: true },
+    {
+      id: "advance",
+      label: "ເງິນສົດຕິດຕົວ",
+      detail: "ຮັບຮອງ VIP · ທິບ · ຊັກເຄື່ອງ",
+      amount: 0,
+      currency: "LAK",
+      editable: true,
+    },
   ];
   categories.push({
     name: "ເງິນເບີກລ່ວງໜ້າ",
     lines: advanceLines,
-    totals: sum(advanceLines),
+    totals: sumLines(advanceLines),
   });
 
   return categories;
+}
+
+/** Sums a set of lines per currency. */
+export function sumLines(lines: readonly BudgetLine[]): { LAK: number; USD: number } {
+  return {
+    LAK: lines.filter((l) => l.currency === "LAK").reduce((a, l) => a + l.amount, 0),
+    USD: lines.filter((l) => l.currency === "USD").reduce((a, l) => a + l.amount, 0),
+  };
+}
+
+/**
+ * Overlays the traveller's entered amounts on the generated budget.
+ *
+ * `amounts` is keyed by line id; a present key wins over the estimate, so a
+ * blank flight line becomes its real ticket price and a pre-filled hotel line
+ * becomes the actual invoice. Category and grand totals recompute from the
+ * result, which is what keeps the sticky footer honest as the user types.
+ */
+export function applyAmounts(
+  categories: readonly BudgetCategory[],
+  amounts: Record<string, number>,
+): BudgetCategory[] {
+  return categories.map((c) => {
+    const lines = c.lines.map((l) =>
+      Object.prototype.hasOwnProperty.call(amounts, l.id)
+        ? { ...l, amount: amounts[l.id] }
+        : l,
+    );
+    return { ...c, lines, totals: sumLines(lines) };
+  });
 }
 
 /** Grand total per currency across every generated category. */
